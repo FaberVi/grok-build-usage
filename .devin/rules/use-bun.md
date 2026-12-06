@@ -1,0 +1,34 @@
+---
+description: Use Bun for installs, tests, and npm scripts in this VS Code extension repo (keep esbuild for extension builds).
+trigger: always_on
+---
+
+# Toolchain: Bun (grok-build-usage)
+
+This repository is a **VS Code / GrokBuild extension**, not a Bun web app. Use Bun as the package manager and script runner. Do not replace the existing bundler or introduce a Vite/React server.
+
+## Commands
+
+- Install and lockfile: `bun install` (CI: `bun install --frozen-lockfile`). Do not use `npm install`, `yarn`, or `pnpm` to change dependencies.
+- Scripts: `bun run <script>` (`build`, `watch`, `package`, `screenshots`, `test`).
+- Tests: `bun test --isolate` (same as `bun run test`). Do not drop `--isolate`; shared mocks break without it. Do not add Jest or Vitest.
+- One-off CLIs: `bun x <pkg>` (Windows-safe). Prefer this over bare `bunx` in scripts that must run on Windows PowerShell.
+- Run a local script: `bun <file>` instead of `node <file>` or `ts-node`.
+
+## Builds (do not switch bundlers)
+
+- Production and watch builds go through **esbuild** via `bun esbuild.config.mjs` (`bun run build` / `bun run watch`).
+- Do not replace that with `bun build`, Vite, webpack, or Rolldown.
+- After editing `media/dashboard/modules/**`, run `bun run build` (or `bun esbuild.config.mjs --production`) so committed `media/dashboard/dashboard.js` matches sources. CI fails on `git diff --exit-code -- media/dashboard/dashboard.js`.
+
+## Runtime constraints
+
+- Extension host code targets **Node** (esbuild `platform: "node"`, `target: "node18"`) inside GrokBuild/VS Code. Do not add `Bun.serve()`, `bun:sqlite` for the extension, Redis/Postgres clients, or a React frontend.
+- SQLite in product code uses **sql.js** (WASM), packaged in the VSIX. Conversation/auth reads use the btree reader, not a native `sqlite3` binary.
+- Dashboard UI is static webview JS/CSS under `media/dashboard/`, bundled by esbuild. No Vite, no Tailwind setup in this repo.
+- `package-lock.json` may exist for npm consumers; dependency changes should still be made with Bun so `bun.lock` stays the source of truth for CI.
+
+## Shell
+
+- On Windows use PowerShell. Do not chain commands with `&&` (unreliable on Windows PowerShell 5.x). Prefer separate commands or `cmd /c "..."`.
+- Bun loads `.env` automatically; do not add `dotenv` unless a script already depends on it.
