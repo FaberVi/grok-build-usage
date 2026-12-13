@@ -11,7 +11,7 @@
     "url": "https://github.com/FaberVi/grok-build-usage"
   },
   "engines": {
-    "vscode": "^1.128.0"
+    "vscode": "^1.146.0"
   },
   "categories": [
     "Other"
@@ -150,7 +150,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "@types/vscode": "^1.150.0",
+    "@types/vscode": "1.146.0",
     "esbuild": "^0.28.2",
     "puppeteer": "^26.1.0",
     "typescript": "^7.0.2"

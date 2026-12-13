@@ -4,7 +4,7 @@ GrokBuild / VS Code extension derived from the original [cursor-metrics](https:/
 
 **This plugin** is developed and released independently at [FaberVi/grok-build-usage](https://github.com/FaberVi/grok-build-usage) (commits and releases go only to that repository; we do not open pull requests upstream).
 
-**Current release:** `1.2.1` — pricing catalog sync matches current GrokBuild docs (bullet-list rates); bundled catalog through 2026-12-12. Requires **GrokBuild / VS Code 1.128+**.
+**Current release:** `1.2.1` — pricing catalog sync matches current GrokBuild docs (bullet-list rates); bundled catalog through 2026-12-12. Requires **GrokBuild / VS Code 1.146+**.
 
 ![Grok Build Usage (Community) extension tooltip](media/extensions-tooltip.png)
 
@@ -114,7 +114,7 @@ Third-party models (Claude, GPT, etc.) in GrokBuild are **not** part of the incl
 ### Prerequisites
 
 - [Bun](https://bun.sh/) 1.x
-- [GrokBuild](https://cursor.com/) or [VS Code](https://code.visualstudio.com/) **1.128+** (`engines.vscode` in `package.json`; matches current GrokBuild builds, e.g. 3.21 on VS Code API 1.128)
+- [GrokBuild](https://cursor.com/) or [VS Code](https://code.visualstudio.com/) **1.146+** (`engines.vscode` must stay in sync with `@types/vscode` for `vsce package`)
 - For packaging and publishing: network access (Chart.js download, `@vscode/vsce`, `ovsx` via `bunx`)
 
 ### Clone and install
