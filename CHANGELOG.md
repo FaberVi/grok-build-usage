@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-13
+
+### Fixed
+- Pricing docs sync reads the current bullet-list rates (included models, third-party models, and older models) and the Grok Build token rate. A table-only parse returned no rows, so **Refresh Pricing Catalog** could not apply official changes.
+
+### Changed
+- Bundled pricing catalog `lastUpdated` is `2026-12-12`. Gemini 4 Argon is **$4 / $0.20 cache read / $20** per million tokens. Added GPT-6 Astra, GPT-6 Luna, GPT-6 Sol, GPT-6.1 Sol, GPT-6.1 Terra, GPT-6.2 Astra, GPT-6.2 Sol, GPT-6.3 Astra, and Muse Ember 1.1.
+
 ## [1.2.0] - 2026-12-05
 
 ### Changed

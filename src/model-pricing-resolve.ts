@@ -24,7 +24,7 @@ function validateCatalog(data: unknown): ModelPricingCatalog {
     throw new Error("Model pricing catalog has no models");
   }
   for (const entry of catalog.models) {
-    if (!entry.rates.output && !entry.rates.inputPlusCacheWrite) {
+    if (entry.rates.output == null && entry.rates.inputPlusCacheWrite == null) {
       throw new Error(`Model ${entry.id} is missing output pricing`);
     }
   }

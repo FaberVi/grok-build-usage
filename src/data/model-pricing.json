@@ -1,6 +1,6 @@
 {
   "sourceUrl": "https://cursor.com/docs/models-and-pricing",
-  "lastUpdated": "2026-12-01",
+  "lastUpdated": "2026-12-12",
   "cursorTokenRatePerMillion": 0.25,
   "plans": [
     {
@@ -1553,9 +1553,9 @@
       "provider": "Google",
       "pool": "api",
       "rates": {
-        "input": 2,
-        "cacheRead": 0.1,
-        "output": 10
+        "input": 4,
+        "cacheRead": 0.2,
+        "output": 20
       },
       "notes": "-",
       "aliases": [
@@ -1657,6 +1657,78 @@
         "muse-wonder-1.0-high-fast",
         "muse-wonder-1-0-high-fast"
       ]
+    },
+    {
+      "id": "gpt-6-astra",
+      "displayName": "GPT-6 Astra",
+      "provider": "OpenAI",
+      "pool": "api",
+      "rates": { "input": 10, "cacheWrite": 12.5, "cacheRead": 1, "output": 50 },
+      "aliases": ["gpt-6-astra"]
+    },
+    {
+      "id": "gpt-6-luna",
+      "displayName": "GPT-6 Luna",
+      "provider": "OpenAI",
+      "pool": "api",
+      "rates": { "input": 0.1, "cacheWrite": 0.125, "cacheRead": 0.01, "output": 0.5 },
+      "aliases": ["gpt-6-luna"]
+    },
+    {
+      "id": "gpt-6-sol",
+      "displayName": "GPT-6 Sol",
+      "provider": "OpenAI",
+      "pool": "api",
+      "rates": { "input": 2, "cacheWrite": 2.5, "cacheRead": 0.2, "output": 10 },
+      "aliases": ["gpt-6-sol"]
+    },
+    {
+      "id": "gpt-6-1-sol",
+      "displayName": "GPT-6.1 Sol",
+      "provider": "OpenAI",
+      "pool": "api",
+      "rates": { "input": 2, "cacheWrite": 2.5, "cacheRead": 0.1, "output": 10 },
+      "aliases": ["gpt-6-1-sol", "gpt-6.1-sol"]
+    },
+    {
+      "id": "gpt-6-1-terra",
+      "displayName": "GPT-6.1 Terra",
+      "provider": "OpenAI",
+      "pool": "api",
+      "rates": { "input": 1, "cacheWrite": 1.25, "cacheRead": 0.05, "output": 5 },
+      "aliases": ["gpt-6-1-terra", "gpt-6.1-terra"]
+    },
+    {
+      "id": "gpt-6-2-astra",
+      "displayName": "GPT-6.2 Astra",
+      "provider": "OpenAI",
+      "pool": "api",
+      "rates": { "input": 8, "cacheWrite": 10, "cacheRead": 0.4, "output": 40 },
+      "aliases": ["gpt-6-2-astra", "gpt-6.2-astra"]
+    },
+    {
+      "id": "gpt-6-2-sol",
+      "displayName": "GPT-6.2 Sol",
+      "provider": "OpenAI",
+      "pool": "api",
+      "rates": { "input": 2, "cacheWrite": 2.5, "cacheRead": 0.1, "output": 10 },
+      "aliases": ["gpt-6-2-sol", "gpt-6.2-sol"]
+    },
+    {
+      "id": "gpt-6-3-astra",
+      "displayName": "GPT-6.3 Astra",
+      "provider": "OpenAI",
+      "pool": "api",
+      "rates": { "input": 8, "cacheWrite": 10, "cacheRead": 0.4, "output": 40 },
+      "aliases": ["gpt-6-3-astra", "gpt-6.3-astra"]
+    },
+    {
+      "id": "muse-ember-1-1",
+      "displayName": "Muse Ember 1.1",
+      "provider": "Meta",
+      "pool": "api",
+      "rates": { "input": 0, "cacheRead": 0, "output": 0 },
+      "aliases": ["muse-ember-1-1", "muse-ember-1.1"]
     }
   ]
 }

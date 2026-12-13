@@ -2,7 +2,7 @@
 
 Community-maintained fork of [cursor-metrics](https://github.com/wrick17/cursor-metrics). See GrokBuild usage in your status bar: included requests, Auto/API pool usage, and on-demand spend, live while you work. Click the status bar item to open a full dashboard inside your editor.
 
-**Current release:** `1.2.0` — **grokBuildUsage** command and setting ids, **grok-build-usage** package and GitHub repo; Open VSX still updates under `cursor-usage`. Requires **GrokBuild / VS Code 1.128+**.
+**Current release:** `1.2.1` — pricing catalog sync matches current GrokBuild docs (bullet-list rates); bundled catalog through 2026-12-12. Requires **GrokBuild / VS Code 1.128+**.
 
 ![Grok Build Usage (Community) extension tooltip](media/extensions-tooltip.png)
 
@@ -168,7 +168,7 @@ cursor --install-extension build/grok-build-usage-<version>.vsix
 code --install-extension build/grok-build-usage-<version>.vsix
 ```
 
-Replace `<version>` with the value in `package.json` (e.g. `1.2.0`).
+Replace `<version>` with the value in `package.json` (e.g. `1.2.1`).
 
 ### Publish to marketplaces
 

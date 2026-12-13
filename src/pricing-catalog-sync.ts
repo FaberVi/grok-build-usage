@@ -78,10 +78,38 @@ function applyScheduledNoteRates(row: ParsedPricingRow, asOf: string): ParsedPri
 }
 
 function parseDollarCell(cell: string): number | undefined {
-  const trimmed = cell.trim();
-  if (!trimmed || trimmed === "-") return undefined;
+  return parseRateToken(cell);
+}
+
+/** Table cells and bullet rates: `$0.25`, `$0.25/M`, `free`, or `-`. */
+function parseRateToken(token: string): number | undefined {
+  const trimmed = token.trim().toLowerCase();
+  if (!trimmed || trimmed === "-" || trimmed === "—") return undefined;
+  if (trimmed === "free" || trimmed.startsWith("free")) return 0;
   const match = trimmed.match(/\$([0-9]+(?:\.[0-9]+)?)/);
   return match ? Number(match[1]) : undefined;
+}
+
+const BULLET_RATE_LINE =
+  /^[-*]\s+(.+)\s+\(([^)]+)\):\s+input\s+([^,]+),\s+cache write\s+([^,]+),\s+cache read\s+([^,]+),\s+output\s+(.+?)\s*$/i;
+
+function parseBulletPricingRows(section: string): ParsedPricingRow[] {
+  const parsed: ParsedPricingRow[] = [];
+  for (const line of section.split("\n")) {
+    const match = line.trim().match(BULLET_RATE_LINE);
+    if (!match) continue;
+    parsed.push({
+      displayName: match[1]!.trim(),
+      provider: match[2]!.trim(),
+      rates: {
+        input: parseRateToken(match[3]!),
+        cacheWrite: parseRateToken(match[4]!),
+        cacheRead: parseRateToken(match[5]!),
+        output: parseRateToken(match[6]!),
+      },
+    });
+  }
+  return parsed;
 }
 
 function parseModelCell(cell: string): string {
@@ -116,7 +144,7 @@ function parseMarkdownTable(section: string): string[][] {
 
 function parsePricingRowsFromSection(section: string): ParsedPricingRow[] {
   const rows = parseMarkdownTable(section);
-  if (rows.length < 2) return [];
+  if (rows.length < 2) return parseBulletPricingRows(section);
 
   const header = rows[0]!.map((cell) => cell.toLowerCase());
   const modelIdx = header.findIndex((cell) => cell.includes("model"));
@@ -151,7 +179,10 @@ function parsePricingRowsFromSection(section: string): ParsedPricingRow[] {
 }
 
 export function parseMarkdownPricingTable(markdown: string): ParsedPricingRow[] {
-  return parsePricingRowsFromSection(extractSection(markdown, "Model pricing"));
+  return [
+    ...parsePricingRowsFromSection(extractSection(markdown, "Model pricing")),
+    ...parsePricingRowsFromSection(extractSection(markdown, "Older models")),
+  ];
 }
 
 /** Base first-party models from `## Cursor Models` (skips Fast variant rows). */
@@ -159,9 +190,13 @@ export function parseCursorModelsTable(markdown: string): ParsedPricingRow[] {
   // Current docs: table under "### Cursor models" (Included usage). Legacy stub: "## Cursor Models".
   const modernSection =
     markdown.match(/###\s+Cursor models[\s\S]*?(?=\n##\s|$)/i)?.[0] ?? "";
+  const includedSection =
+    markdown.match(/###\s+Included models[\s\S]*?(?=\n##\s|\n###\s|$)/i)?.[0] ?? "";
   const legacySection =
     markdown.match(/##\s+Cursor Models[\s\S]*?(?=\n##\s|\n###\s|$)/i)?.[0] ?? "";
-  const section = modernSection || legacySection;
+  const section = [modernSection, includedSection, legacySection].find(
+    (candidate) => parsePricingRowsFromSection(candidate).length > 0,
+  ) ?? "";
   return parsePricingRowsFromSection(section).filter(
     (row) => !/\(\s*fast\s*\)/i.test(row.displayName),
   );
@@ -241,7 +276,7 @@ export function parseMarkdownPlans(markdown: string): ParsedPlanPricingInfo[] {
 }
 
 export function parseCursorTokenRate(markdown: string): number | undefined {
-  const match = markdown.match(/Cursor Token Rate[^$\n]*\$([0-9.]+)\s+per million/i);
+  const match = markdown.match(/(?:Cursor|Grok Build) Token Rate[^$\n]*\$([0-9.]+)\s+per million/i);
   return match ? Number(match[1]) : undefined;
 }
 

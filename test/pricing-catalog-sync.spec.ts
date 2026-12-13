@@ -59,6 +59,42 @@ describe("pricing catalog sync parser", () => {
     expect(rows[0]?.rates.output).toBe(12);
   });
 
+  it("bundles the 2026-12-12 docs rates for Argon and the new GPT-6 models", () => {
+    const catalog = getBundledModelPricingCatalog();
+    expect(catalog.lastUpdated).toBe("2026-12-12");
+    const argon = catalog.models.find((model) => model.id === "gemini-4-argon");
+    expect(argon?.rates).toMatchObject({ input: 4, cacheRead: 0.2, output: 20 });
+    expect(catalog.models.some((model) => model.id === "gpt-6-3-astra")).toBe(true);
+    expect(catalog.models.find((model) => model.id === "muse-ember-1-1")?.rates.output).toBe(0);
+  });
+
+  it("parses included and third-party bullet rates from current docs", () => {
+    const markdown = `### Included models
+
+- Composer 2.5 (SpaceXSI): input $0.5/M, cache write -, cache read $0.2/M, output $2.5/M
+- Grok 4.7 (Fast) (SpaceXSI): input $4/M, cache write -, cache read $1/M, output $12/M
+
+### Model pricing
+
+- Gemini 4 Argon (Google): input $4/M, cache write -, cache read $0.2/M, output $20/M
+- Muse Ember 1.1 (Meta): input free, cache write -, cache read free, output free
+
+### Older models
+
+- Kimi K3 (Moonshot): input $3/M, cache write -, cache read $0.3/M, output $15/M
+
+The Grok Build Token Rate of $0.25 per million tokens.
+`;
+    expect(parseCursorModelsTable(markdown).map((row) => row.displayName)).toEqual(["Composer 2.5"]);
+    expect(parseCursorModelsTable(markdown)[0]?.rates.input).toBe(0.5);
+    expect(parseCursorModelsTable(markdown)[0]?.provider).toBe("SpaceXSI");
+    const thirdParty = parseMarkdownPricingTable(markdown);
+    expect(thirdParty.map((row) => row.displayName)).toEqual(["Gemini 4 Argon", "Muse Ember 1.1", "Kimi K3"]);
+    expect(thirdParty[1]?.rates.input).toBe(0);
+    expect(thirdParty[1]?.rates.output).toBe(0);
+    expect(parseCursorTokenRate(markdown)).toBe(0.25);
+  });
+
   it("parses plans and cursor token rate", () => {
     const plans = parseMarkdownPlans(fixtureMarkdown);
     expect(plans.map((plan) => plan.id)).toEqual(["start", "pro", "pro-plus"]);

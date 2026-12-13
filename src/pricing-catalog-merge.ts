@@ -21,7 +21,8 @@ export function brandCatalogDisplayName(name: string): string {
 }
 
 export function brandCatalogProvider(provider: string): string {
-  return provider === "Cursor" ? "GrokBuild" : provider;
+  if (provider === "Cursor" || provider === "SpaceXSI") return "GrokBuild";
+  return provider;
 }
 
 export function brandCatalogNotes(text: string | undefined): string | undefined {
