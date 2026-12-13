@@ -149,10 +149,10 @@
     "sql.js": "^1.17.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
-    "@types/vscode": "^1.128.0",
+    "@types/node": "^26.6.12",
+    "@types/vscode": "^1.150.0",
     "esbuild": "^0.28.2",
-    "puppeteer": "^25.19.0",
+    "puppeteer": "^26.1.0",
     "typescript": "^7.0.2"
   }
 }

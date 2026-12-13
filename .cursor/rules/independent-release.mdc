@@ -1,0 +1,22 @@
+---
+description: grok-build-usage is maintained only on FaberVi/grok-build-usage; never upstream PRs unless the user explicitly asks.
+alwaysApply: true
+---
+
+# Independent maintenance (grok-build-usage)
+
+This repository is **FaberVi/grok-build-usage**. It derives from [cursor-metrics](https://github.com/wrick17/cursor-metrics) but is **not** synced upstream via pull requests.
+
+## Git remotes and push
+
+- **Only** `origin` (`https://github.com/FaberVi/grok-build-usage.git`). There is no `upstream` remote.
+- On commit/push/release tasks: push to **`origin`** only. Do not add an `upstream` remote.
+
+## Pull requests
+
+- Do **not** open, update, or edit pull requests on `wrick17/cursor-metrics` (or any other upstream host) unless the user **explicitly** requests it in that conversation.
+- Do not run `gh pr create` / `gh pr edit` against upstream as a default follow-up after release or feature work.
+
+## Attribution
+
+- Keep README credit for the original [cursor-metrics](https://github.com/wrick17/cursor-metrics) project; do not remove it when editing docs.

@@ -1,6 +1,8 @@
 # Grok Build Usage (Community)
 
-Community-maintained fork of [cursor-metrics](https://github.com/wrick17/cursor-metrics). See GrokBuild usage in your status bar: included requests, Auto/API pool usage, and on-demand spend, live while you work. Click the status bar item to open a full dashboard inside your editor.
+GrokBuild / VS Code extension derived from the original [cursor-metrics](https://github.com/wrick17/cursor-metrics) project. See your usage in the status bar — included requests, Auto/API pool usage, and on-demand spend, live while you work. Click the status bar item to open a full dashboard inside your editor.
+
+**This plugin** is developed and released independently at [FaberVi/grok-build-usage](https://github.com/FaberVi/grok-build-usage) (commits and releases go only to that repository; we do not open pull requests upstream).
 
 **Current release:** `1.2.1` — pricing catalog sync matches current GrokBuild docs (bullet-list rates); bundled catalog through 2026-12-12. Requires **GrokBuild / VS Code 1.128+**.
 
@@ -243,10 +245,12 @@ bunx @vscode/vsce publish --packagePath build/grok-build-usage-vsm-<version>.vsi
 bunx ovsx publish build/grok-build-usage-<version>.vsix -p "$OPEN_VSX_TOKEN"
 ```
 
-## Authors & maintainers
+## Authors & attribution
 
-- **Created by** [wrick17](https://github.com/wrick17) — original extension and [cursor-metrics](https://github.com/wrick17/cursor-metrics) repository.
-- **Maintained by** [Vincenzo Fabiano (FaberVi)](https://github.com/FaberVi) — community fork ([grok-build-usage](https://github.com/FaberVi/grok-build-usage)), pool analytics, Grok Bot weekly meter, dashboard i18n, pacing projections, and ongoing improvements. Published on the VS Marketplace as [fabervi](https://marketplace.visualstudio.com/publishers/fabervi).
+- **Original extension:** [wrick17](https://github.com/wrick17) — [cursor-metrics](https://github.com/wrick17/cursor-metrics).
+- **This community edition:** [Vincenzo Fabiano (FaberVi)](https://github.com/FaberVi) — [grok-build-usage](https://github.com/FaberVi/grok-build-usage): pool analytics, Grok Bot weekly meter, dashboard i18n, pacing projections, and pricing catalog sync. Published on the VS Marketplace as [fabervi](https://marketplace.visualstudio.com/publishers/fabervi).
+
+Licensed under [MIT](LICENSE); copyright in `LICENSE` applies to the original work.
 
 ## License
 
