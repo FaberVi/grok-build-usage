@@ -9,5 +9,10 @@
       "fileMatch": ["**/tsconfig.json", "**/tsconfig.*.json"],
       "url": "./.vscode/schemas/tsconfig.schema.json"
     }
+  ],
+  "npm-visual-manager.ignoredPackages": [
+    {
+      "name": "@types/vscode"
+    }
   ]
 }
