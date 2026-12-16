@@ -4,8 +4,13 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-16
+
 ### Changed
 - Bundled pricing catalog `lastUpdated` is `2026-12-16` after re-syncing against live GrokBuild pricing docs; model rates and the Grok Build token rate ($0.25/M) are unchanged.
+- Maintenance updates: `puppeteer` 26.2.0, `@types/node` 26.6.12, and `@types/vscode` pinned to 1.146.0 to match `engines.vscode` (`^1.146.0`) for packaging (`package.json`, `package-lock.json`, and `bun.lock`).
+- README clarifies independent maintenance: releases are published only from **FaberVi/grok-build-usage**.
+- Internal cleanups only (stricter `noUnusedLocals`/`noUnusedParameters` checks, dead `pageSize` parameter removed): no behavior change.
 
 ## [1.2.1] - 2026-12-13
 
