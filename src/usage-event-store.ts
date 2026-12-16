@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileS
 import { join } from "path";
 import type { UsageEvent } from "./cursor-api-types";
 import { normalizeUsageEventRequests } from "./cursor-usage-parsing";
-import { loadSqlJs, type SqlJsDatabase, type SqlJsStatement } from "./sql-js-loader";
+import { loadSqlJs, type SqlJsDatabase } from "./sql-js-loader";
 import { usageEventFingerprint } from "./usage-event-fingerprint";
 
 const PERSIST_DEBOUNCE_MS = 500;

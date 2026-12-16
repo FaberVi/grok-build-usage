@@ -1,7 +1,7 @@
 import type { UsageEvent, UsagePayload } from "./cursor-api";
 import type { DashboardCurrency, DashboardLocale } from "./dashboard-locale";
 import { formatOnDemandSpend } from "./currency-format";
-import { getDurationLabel, t, tf } from "./i18n";
+import { getDurationLabel, t } from "./i18n";
 import type { UsageDuration } from "./model-breakdown";
 import {
   formatOnDemandBreakdownFooter,

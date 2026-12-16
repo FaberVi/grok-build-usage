@@ -59,9 +59,9 @@ describe("pricing catalog sync parser", () => {
     expect(rows[0]?.rates.output).toBe(12);
   });
 
-  it("bundles the 2026-12-12 docs rates for Argon and the new GPT-6 models", () => {
+  it("bundles the 2026-12-16 docs rates for Argon and the new GPT-6 models", () => {
     const catalog = getBundledModelPricingCatalog();
-    expect(catalog.lastUpdated).toBe("2026-12-12");
+    expect(catalog.lastUpdated).toBe("2026-12-16");
     const argon = catalog.models.find((model) => model.id === "gemini-4-argon");
     expect(argon?.rates).toMatchObject({ input: 4, cacheRead: 0.2, output: 20 });
     expect(catalog.models.some((model) => model.id === "gpt-6-3-astra")).toBe(true);
@@ -124,11 +124,11 @@ The Grok Build Token Rate of $0.25 per million tokens.
 `;
     const bundled = getBundledModelPricingCatalog();
     const before = buildOverlayFromMarkdown(markdown, bundled, "2026-11-30");
-    const carbonBefore = before.overlay.models.find((entry) => entry.id === "gemini-4-carbon");
+    const carbonBefore = before.overlay.models?.find((entry) => entry.id === "gemini-4-carbon");
     expect(carbonBefore?.rates).toEqual({ input: 2, cacheWrite: undefined, cacheRead: 0.1, output: 10 });
 
     const after = buildOverlayFromMarkdown(markdown, bundled, "2026-12-01");
-    const carbonAfter = after.overlay.models.find((entry) => entry.id === "gemini-4-carbon");
+    const carbonAfter = after.overlay.models?.find((entry) => entry.id === "gemini-4-carbon");
     expect(carbonAfter?.rates.input).toBe(4);
     expect(carbonAfter?.rates.cacheRead).toBe(0.2);
     expect(carbonAfter?.rates.output).toBe(20);

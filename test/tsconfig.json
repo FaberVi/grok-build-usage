@@ -1,5 +1,4 @@
 {
-  "$schema": "../.vscode/schemas/tsconfig.schema.json",
   "compilerOptions": {
     "lib": ["ES2022"],
     "target": "ES2022",
@@ -10,6 +9,8 @@
     "strict": true,
     "skipLibCheck": true,
     "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "esModuleInterop": true,
     "noEmit": true
   },

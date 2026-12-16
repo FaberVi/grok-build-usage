@@ -5,7 +5,6 @@ import type { DashboardCurrency, DashboardLocale } from "./dashboard-locale";
 import { formatOnDemandStatus } from "./currency-format";
 import { isOnDemandVisible } from "./on-demand";
 import { filterDashboardEvents } from "./dashboard-state";
-import { t } from "./i18n";
 import {
   type ModelBreakdownSortBy,
   type SortOrder,

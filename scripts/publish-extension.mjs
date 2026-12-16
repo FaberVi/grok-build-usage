@@ -20,10 +20,7 @@ if (target === "ovsx") {
     cwd: root,
     stdio: "inherit",
   });
-  return;
-}
-
-if (target === "vsm") {
+} else if (target === "vsm") {
   const token = process.env.VSCE_PAT;
   if (!token) {
     throw new Error("VSCE_PAT is not set");
@@ -32,7 +29,6 @@ if (target === "vsm") {
     `bunx @vscode/vsce publish --packagePath "build/grok-build-usage-vsm-${version}.vsix" -p "${token}"`,
     { cwd: root, stdio: "inherit" },
   );
-  return;
+} else {
+  throw new Error("Usage: bun scripts/publish-extension.mjs ovsx|vsm");
 }
-
-throw new Error("Usage: bun scripts/publish-extension.mjs ovsx|vsm");

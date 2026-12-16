@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "fs";
 import { join } from "path";
-import type { ModelPricingCatalog, ModelPricingCatalogOverlay, ParsedPlanPricingInfo } from "./model-pricing-types";
+import type { ModelPricingCatalogOverlay } from "./model-pricing-types";
 
 export type PricingCatalogOverlay = {
   syncedAt: number;

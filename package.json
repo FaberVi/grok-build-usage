@@ -152,7 +152,7 @@
     "@types/node": "^26.6.12",
     "@types/vscode": "1.146.0",
     "esbuild": "^0.28.2",
-    "puppeteer": "^26.1.0",
+    "puppeteer": "^26.2.0",
     "typescript": "^7.0.2"
   }
 }

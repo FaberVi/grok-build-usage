@@ -309,7 +309,6 @@ describe("resolveModelPricing", () => {
   });
 
   it("links GPT-5 fast to separate model rates", () => {
-    const fast = resolveModelPricingDetailed("gpt-5");
     const separate = resolveModelPricingDetailed("gpt-5-fast");
     expect(separate?.entry.id).toBe("gpt-5-fast");
     expect(separate?.effectiveRates.input).toBe(2.5);

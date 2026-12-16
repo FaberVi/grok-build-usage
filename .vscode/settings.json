@@ -3,6 +3,9 @@
   "npm.packageManager": "bun",
   "npm.exclude": "**/node_modules/**",
   "task.autoDetect": "off",
+  "files.associations": {
+    "bun.lock": "jsonc"
+  },
   "json.schemaDownload.enable": true,
   "json.schemas": [
     {

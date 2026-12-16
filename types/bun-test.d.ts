@@ -16,6 +16,7 @@ type BunMatchers<T = unknown> = {
   toBeLessThanOrEqual(expected: number): void;
   toContain(expected: string): void;
   toMatch(expected: string | RegExp): void;
+  toMatchObject(expected: Record<string, unknown>): void;
   toBeTruthy(): void;
   toBeInstanceOf(expected: abstract new (...args: never[]) => unknown): void;
   toThrow(expected?: string | RegExp): void;

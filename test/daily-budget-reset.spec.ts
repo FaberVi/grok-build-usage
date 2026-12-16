@@ -5,8 +5,6 @@ import {
   getNextDailyBudgetResetMs,
 } from "../src/daily-budget-reset";
 
-const DAY_MS = 86_400_000;
-
 describe("getNextDailyBudgetResetMs", () => {
   it("returns the next UTC midnight after the given timestamp", () => {
     const now = Date.UTC(2026, 6, 5, 12, 0, 0);

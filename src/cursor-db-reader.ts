@@ -45,7 +45,7 @@ function collectMatchingRows(
 ): void {
   const rootPage = findTableRootPage(ctx, tableName);
   if (rootPage === null) return;
-  collectTableLeafRecords(ctx.readDbPage, rootPage, ctx.usableSize, ctx.pageSize, (record) => {
+  collectTableLeafRecords(ctx.readDbPage, rootPage, ctx.usableSize, (record) => {
     const row = kvFromRecord(record);
     if (!row) return true;
     return onRow(row);
@@ -154,7 +154,7 @@ export function readCursorAuthValuesFromDb(dbPath: string): CursorAuthValues {
     const remainingKeys = new Set<CursorAuthKey>(CURSOR_AUTH_KEYS);
     const values: CursorAuthValues = {};
 
-    collectTableLeafRecords(readDbPage, itemTableRootPage, usableSize, pageSize, (record) => {
+    collectTableLeafRecords(readDbPage, itemTableRootPage, usableSize, (record) => {
       if (record.length < 2) return true;
       const [key, value] = record;
       if (typeof key === "string" && typeof value === "string" && remainingKeys.has(key as CursorAuthKey)) {

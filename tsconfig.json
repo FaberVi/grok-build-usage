@@ -1,5 +1,4 @@
 {
-  "$schema": ".vscode/schemas/tsconfig.schema.json",
   "compilerOptions": {
     "lib": ["ES2022", "DOM"],
     "target": "ES2022",
@@ -13,6 +12,8 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "esModuleInterop": true,
     "resolveJsonModule": true,
     "declaration": false,

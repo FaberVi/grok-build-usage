@@ -1,5 +1,5 @@
 import type { DashboardLocale } from "./dashboard-locale";
-import { getDateLocale, t, tf } from "./i18n";
+import { getDateLocale, tf } from "./i18n";
 import { startOfUtcDay } from "./utc-day";
 
 const DAY_MS = 86_400_000;

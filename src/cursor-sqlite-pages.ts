@@ -125,7 +125,6 @@ function readOverflowChain(
   readDbPage: PageReader,
   firstPage: number,
   remainingBytes: number,
-  pageSize: number,
 ): Buffer | null {
   const chunks: Buffer[] = [];
   let pageNumber = firstPage;
@@ -153,7 +152,6 @@ function readTableLeafRecord(
   cellOffset: number,
   readDbPage: PageReader,
   usableSize: number,
-  pageSize: number,
 ): SqliteValue[] | null {
   if (cellOffset >= page.length) return null;
   const payloadSize = decodeVarint(page, cellOffset);
@@ -173,7 +171,7 @@ function readTableLeafRecord(
 
   if (payloadStart + local + 4 > page.length) return null;
   const overflowPage = page.readUInt32BE(payloadStart + local);
-  const overflow = readOverflowChain(readDbPage, overflowPage, payloadSize.value - local, pageSize);
+  const overflow = readOverflowChain(readDbPage, overflowPage, payloadSize.value - local);
   if (!overflow) return null;
   return readSqliteRecord(Buffer.concat([localBytes, overflow]));
 }
@@ -262,7 +260,6 @@ export function collectTableLeafRecords(
   readDbPage: PageReader,
   rootPage: number,
   usableSize: number,
-  pageSize: number,
   onRecord: (record: SqliteValue[]) => boolean,
   seenPages = new Set<number>(),
 ): void {
@@ -289,14 +286,13 @@ export function collectTableLeafRecords(
         readDbPage,
         page.readUInt32BE(cellOffset),
         usableSize,
-        pageSize,
         onRecord,
         seenPages,
       );
     }
 
     const rightMostPage = page.readUInt32BE(btreeHeaderOffset + 8);
-    collectTableLeafRecords(readDbPage, rightMostPage, usableSize, pageSize, onRecord, seenPages);
+    collectTableLeafRecords(readDbPage, rightMostPage, usableSize, onRecord, seenPages);
     return;
   }
 
@@ -308,7 +304,6 @@ export function collectTableLeafRecords(
       page.readUInt16BE(pointerOffset),
       readDbPage,
       usableSize,
-      pageSize,
     );
     if (record && !onRecord(record)) return;
   }
@@ -316,7 +311,7 @@ export function collectTableLeafRecords(
 
 export function findTableRootPage(ctx: OpenSqlite, tableName: string): number | null {
   let rootPage: number | null = null;
-  collectTableLeafRecords(ctx.readDbPage, 1, ctx.usableSize, ctx.pageSize, (record) => {
+  collectTableLeafRecords(ctx.readDbPage, 1, ctx.usableSize, (record) => {
     const [type, name, , page] = record;
     if (type === "table" && name === tableName && typeof page === "number" && page > 0) {
       rootPage = page;

@@ -8,7 +8,6 @@ import {
   dayIndicesInRange,
 } from "../src/model-pool-share";
 
-const DAY_MS = 86_400_000;
 const day0 = Date.UTC(2026, 6, 1);
 const day1 = Date.UTC(2026, 6, 2);
 const day2 = Date.UTC(2026, 6, 3);

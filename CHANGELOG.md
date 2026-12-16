@@ -4,6 +4,9 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- Bundled pricing catalog `lastUpdated` is `2026-12-16` after re-syncing against live GrokBuild pricing docs; model rates and the Grok Build token rate ($0.25/M) are unchanged.
+
 ## [1.2.1] - 2026-12-13
 
 ### Fixed

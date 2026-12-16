@@ -4,7 +4,7 @@ GrokBuild / VS Code extension derived from the original [cursor-metrics](https:/
 
 **This plugin** is developed and released independently at [FaberVi/grok-build-usage](https://github.com/FaberVi/grok-build-usage) (commits and releases go only to that repository; we do not open pull requests upstream).
 
-**Current release:** `1.2.1` — pricing catalog sync matches current GrokBuild docs (bullet-list rates); bundled catalog through 2026-12-12. Requires **GrokBuild / VS Code 1.146+**.
+**Current release:** `1.2.1` — pricing catalog sync matches current GrokBuild docs (bullet-list rates); bundled catalog through 2026-12-16. Requires **GrokBuild / VS Code 1.146+**.
 
 ![Grok Build Usage (Community) extension tooltip](media/extensions-tooltip.png)
 
