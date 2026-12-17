@@ -186,12 +186,14 @@ export async function runEventHistorySync(state: UsageRefreshState, host: UsageR
       : "Background event history sync started",
   );
 
+  let fetchedEvents: UsageEvent[] | null = null;
   try {
     const fetchEndMs = Date.now();
     const eventsResult = await fetchUsageEvents({
       maxPages: MAX_STORE_SYNC_PAGES,
       startDateMs: fetchStartMs,
     });
+    fetchedEvents = eventsResult.events;
     const warnings = withoutIncompleteEventWarning(state.lastWarnings, locale);
     let eventsComplete = eventsResult.complete && !eventsResult.truncated;
     if (eventsResult.truncated) {
@@ -262,6 +264,12 @@ export async function runEventHistorySync(state: UsageRefreshState, host: UsageR
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     host.log(`Background event history sync failed: ${msg}`);
+    if (fetchedEvents) state.lastEvents = fetchedEvents;
+    const warnings = withoutIncompleteEventWarning(state.lastWarnings, locale);
+    warnings.push(dashboardNotice(t(locale, "warningEventsFetchFailed"), msg));
+    state.lastWarnings = warnings;
+    state.lastEventsComplete = false;
+    state.fullHistorySynced = false;
     await purgeStoredEvents(host, cutoffMs);
   } finally {
     state.eventHistorySyncInProgress = false;

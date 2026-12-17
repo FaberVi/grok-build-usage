@@ -43,9 +43,7 @@ export function enrichUsageFromEvents(
       ? data.includedRequests.limit
       : cachedLimit > 0
         ? cachedLimit
-        : used > 0
-          ? used
-          : 0;
+        : 0;
 
   if (used === data.includedRequests.used && limit === data.includedRequests.limit) {
     return data;
@@ -55,7 +53,7 @@ export function enrichUsageFromEvents(
 
   const onDemand =
     data.onDemand.state === "disabled" && onDemandSpendCents > 0
-      ? { state: "unlimited" as const, onDemandEnabled: true, spendDollars: onDemandSpendCents / 100, limitDollars: null }
+      ? { ...data.onDemand, spendDollars: onDemandSpendCents / 100 }
       : data.onDemand;
 
   return {
@@ -178,8 +176,11 @@ export function parseUsageEvent(raw: unknown): UsageEvent | null {
   const kind = parseEventKind(typeof e.kind === "string" ? e.kind : "");
   const isTokenBasedCall = Boolean(e.isTokenBasedCall);
 
+  const timestamp = parseTimestamp(e.timestamp);
+  if (timestamp <= 0) return null;
+
   const event: UsageEvent = {
-    timestamp: parseTimestamp(e.timestamp),
+    timestamp,
     model: typeof e.model === "string" ? e.model : "unknown",
     kind,
     totalTokens,

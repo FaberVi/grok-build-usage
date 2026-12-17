@@ -1,5 +1,5 @@
 import { apiLog } from "./cursor-api-logger";
-import { asRecord, safeJson, toNumber, withTimeout } from "./cursor-api-utils";
+import { asRecord, parseTimestamp, safeJson, withTimeout } from "./cursor-api-utils";
 
 const CURRENT_PERIOD_USAGE_URL =
   "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage";
@@ -36,7 +36,7 @@ export async function fetchCurrentPeriodUsage(
 
 export function billingCycleEndIso(periodUsage: Record<string, unknown> | null): string | null {
   if (!periodUsage) return null;
-  const cycleEnd = toNumber(periodUsage.billingCycleEnd);
-  if (cycleEnd === null) return null;
-  return new Date(cycleEnd).toISOString();
+  const cycleEndMs = parseTimestamp(periodUsage.billingCycleEnd);
+  if (cycleEndMs <= 0) return null;
+  return new Date(cycleEndMs).toISOString();
 }

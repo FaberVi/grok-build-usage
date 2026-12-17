@@ -72,7 +72,7 @@ export function formatOnDemandBreakdownFooter(onDemand: OnDemandUsage): string {
   if (onDemand.state !== "limited") return "";
 
   const limitDollars = onDemand.limitDollars ?? 0;
-  const leftTotal = `Left ${formatDollars(breakdown.remainingDollars)} / ${formatDollars(limitDollars)}`;
+  const leftTotal = `Left ${formatDollars(breakdown.remainingDollars ?? limitDollars)} / ${formatDollars(limitDollars)}`;
 
   if (breakdown.isTeamPool) {
     return `Team ${formatDollars(breakdown.othersSpendDollars)} · ${leftTotal}`;

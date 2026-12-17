@@ -14,7 +14,7 @@ const SAND_USAGE_URL = "https://cursor.com/api/dashboard/get-sand-usage-status";
 function parseResetIso(raw: unknown): string | null {
   if (typeof raw === "string" && raw.trim()) {
     const ms = parseTimestamp(raw);
-    return ms > 0 ? new Date(ms).toISOString() : raw;
+    return ms > 0 ? new Date(ms).toISOString() : null;
   }
   const num = toNumber(raw);
   if (num !== null && num > 0) {

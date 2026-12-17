@@ -172,6 +172,7 @@ async function upsertEventsChunked(events: UsageEvent[]): Promise<number> {
       events.slice(offset, offset + EVENT_WRITE_CHUNK_SIZE),
     ]);
   }
+  eventsSnapshotCache = null;
   return inserted;
 }
 
@@ -206,14 +207,26 @@ export function usageEventStoreApi(): UsageEventStoreApi {
       syncEventsFromApi: async (events, sinceMs, opts) => {
         await ensureStoreReady();
         if (events.length <= EVENT_WRITE_CHUNK_SIZE) {
-          return call("syncEventsFromApi", [events, sinceMs, opts]);
+          const result = await call<number>("syncEventsFromApi", [events, sinceMs, opts]);
+          eventsSnapshotCache = null;
+          return result;
         }
         if (opts?.totalCovered) {
           // Covered snapshot: clear the window first, then insert in chunks.
           // Not atomic like the single-call replace, but a failed chunk leaves
           // a partial window that the next sync completes (upserts are
-          // idempotent and the sync is retried on later refreshes).
+          // idempotent and the sync is retried on later refreshes). Restore
+          // immediately on failure: the full snapshot is still in hand here.
           await call("syncEventsFromApi", [[], sinceMs, { allowEmpty: true, totalCovered: true }]);
+          try {
+            return await upsertEventsChunked(events);
+          } catch (err) {
+            try {
+              return await upsertEventsChunked(events);
+            } catch {
+              throw err;
+            }
+          }
         }
         // Large uncovered snapshot: chunked upsert only, never delete. This
         // mirrors the store guard that falls back to upsert (not replace)
@@ -249,7 +262,9 @@ export function usageEventStoreApi(): UsageEventStoreApi {
       },
       purgeEventsBefore: async (cutoffMs) => {
         await ensureStoreReady();
-        return call("purgeEventsBefore", [cutoffMs]);
+        const removed = await call<number>("purgeEventsBefore", [cutoffMs]);
+        eventsSnapshotCache = null;
+        return removed;
       },
       flushPersist: async () => {
         await ensureStoreReady();

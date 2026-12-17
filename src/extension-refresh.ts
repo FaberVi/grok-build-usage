@@ -31,10 +31,15 @@ import {
   requestBackgroundEventHistorySync,
   runEventHistorySync,
   runUpdateUsage,
+  waitForBackgroundEventSyncIdle,
   type UsageRefreshHost,
   type UsageRefreshState,
 } from "./usage-refresh-fetch";
-import { initPricingCatalogRefresh, refreshPricingCatalog } from "./pricing-catalog-refresh";
+import {
+  initPricingCatalogRefresh,
+  refreshPricingCatalog,
+  teardownPricingCatalogRefresh,
+} from "./pricing-catalog-refresh";
 import { PricingCatalogStore } from "./pricing-catalog-store";
 
 export { refreshPricingCatalog };
@@ -57,6 +62,7 @@ const usageState: UsageRefreshState = {
   eventHistorySyncInProgress: false,
 };
 let fetchPromise: Promise<void> | null = null;
+let disposed = false;
 let queuedNonForce = false;
 let queuedForce = false;
 let extensionContext: vscode.ExtensionContext;
@@ -97,6 +103,7 @@ export function initExtensionRefresh(
   barItem: vscode.StatusBarItem,
   channel: vscode.OutputChannel,
 ): void {
+  disposed = false;
   extensionContext = context;
   statusBarItem = barItem;
   outputChannel = channel;
@@ -293,6 +300,7 @@ function usageRefreshHost(): UsageRefreshHost {
       syncStatusBarRefreshIcon();
     },
     publishState: () => {
+      if (disposed) return;
       try {
         DashboardPanel.currentPanel?.postState(getDashboardState());
       } catch (err: unknown) {
@@ -365,6 +373,7 @@ export function isUsageRefreshBusy(): boolean {
 }
 
 export async function updateUsage(opts?: UpdateUsageOptions): Promise<void> {
+  if (disposed) return;
   // The archive sync keeps its own "syncing history" line. It must not hold the refresh spinner.
   const quiet = opts?.fullEventSync === true;
   if (!quiet) beginRefreshBusy();
@@ -533,18 +542,30 @@ export function getDashboardState(): DashboardState {
   );
 }
 
-export function cleanupExtensionRefresh(): Promise<void> {
+export async function cleanupExtensionRefresh(): Promise<void> {
+  disposed = true;
   if (debounceTimer) {
     clearTimeout(debounceTimer);
     debounceTimer = undefined;
   }
-  fetchPromise = null;
   queuedNonForce = false;
   queuedForce = false;
   queuedSummary = false;
   queuedFull = false;
-  statusBarSettled = false;
   clearBackgroundEventSyncPending();
+  // Let in-flight work finish writing before the store/worker close: runs
+  // already started still see a live store, and no new cycle can start
+  // because updateUsage short-circuits on `disposed`.
+  while (fetchPromise) {
+    try {
+      await fetchPromise;
+    } catch {
+      // The run already logged its failure; teardown continues.
+    }
+  }
+  await waitForBackgroundEventSyncIdle();
+  teardownPricingCatalogRefresh();
+  statusBarSettled = false;
   usageState.eventHistorySyncInProgress = false;
   usageState.quickFetchTruncated = false;
   usageState.fullHistoryAttempted = false;
@@ -563,7 +584,7 @@ export function cleanupExtensionRefresh(): Promise<void> {
   eventStore = null;
   // close() flusha le scritture pendenti nel worker prima della terminazione:
   // la promise torna al chiamante così deactivate può attenderla.
-  return (store ? store.close() : Promise.resolve()).finally(() => {
+  await (store ? store.close() : Promise.resolve()).finally(() => {
     shutdownDbWorker();
   });
 }

@@ -18,9 +18,7 @@ function extractOnDemandFromSummaryBlock(
   stripeOnDemandEnabled: boolean,
 ): OnDemandUsage {
   if (!block || block.enabled !== true) {
-    return stripeOnDemandEnabled
-      ? { state: "unlimited", onDemandEnabled: true, spendDollars: 0, limitDollars: null }
-      : { state: "disabled", onDemandEnabled: false, spendDollars: 0, limitDollars: null };
+    return { state: "disabled", onDemandEnabled: stripeOnDemandEnabled, spendDollars: 0, limitDollars: null };
   }
 
   const usedCents = toNumber(block.used) ?? 0;

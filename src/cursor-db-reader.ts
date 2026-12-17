@@ -130,7 +130,13 @@ export function readTableKeyValue(dbPath: string, tableName: string, key: string
 }
 
 export function readCursorAuthValuesFromDb(dbPath: string): CursorAuthValues {
-  const fd = openSync(dbPath, "r");
+  if (!existsSync(dbPath)) return {};
+  let fd: number;
+  try {
+    fd = openSync(dbPath, "r");
+  } catch {
+    return {};
+  }
   let walIndex: WalIndex | null = null;
   try {
     const header = Buffer.alloc(100);

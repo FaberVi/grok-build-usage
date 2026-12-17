@@ -1,6 +1,5 @@
 import {
   applyMainTab,
-  applySectionState,
   local,
   persistGlobalUi,
   persistLocal,
@@ -8,6 +7,7 @@ import {
   resetEventsPage,
   resetGrokEventsPage,
   setState,
+  switchMainTab,
   ui,
   vscode,
 } from "./core.js";
@@ -120,7 +120,6 @@ function renderAll() {
   }
   applyStaticTranslations();
   syncActivityDetail();
-  applySectionState();
   applyMainTab();
   setActiveRangeButton();
   if (ui.usageFilter) ui.usageFilter.value = local.usageFilter;
@@ -136,7 +135,7 @@ function renderAll() {
   showError(refs.state.error, refs.state.errorDetail);
   showWarnings(refs.state.warnings);
   const updatedLabel = formatUpdatedAt(refs.state.generatedAt);
-  ui.lastUpdated.textContent = refs.state.eventHistorySyncInProgress
+  if (ui.lastUpdated) ui.lastUpdated.textContent = refs.state.eventHistorySyncInProgress
     ? `${updatedLabel} \u00b7 ${t("eventHistorySyncing")}`
     : updatedLabel;
   rerenderCharts();
@@ -184,9 +183,17 @@ bindDashboardInteractions({
   applyUiPreferences,
 });
 
+document.querySelectorAll(".dashboard-tab[data-main-tab]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const tab = btn.dataset.mainTab;
+    if (!tab || tab === local.mainTab) return;
+    switchMainTab(tab);
+    rerenderCharts();
+  });
+});
+
 
 applyStaticTranslations();
-applySectionState();
 applyMainTab();
 bindPricingHandlers();
 applyActivityTab();

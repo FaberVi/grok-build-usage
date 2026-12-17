@@ -259,7 +259,7 @@ describe("updateUsage force refresh", () => {
     barItem: vscode.StatusBarItem,
     channel: vscode.OutputChannel,
   ) => void;
-  let cleanupExtensionRefresh: () => void;
+  let cleanupExtensionRefresh: () => Promise<void>;
 
   const statusBarItem = { text: "$(pulse) Usage", show: () => {} } as vscode.StatusBarItem;
   const outputChannel = { appendLine: () => {} } as unknown as vscode.OutputChannel;
@@ -339,7 +339,7 @@ describe("updateUsage force refresh", () => {
   afterEach(async () => {
     const { waitForBackgroundEventSyncIdle } = await import("../src/usage-refresh-fetch");
     await waitForBackgroundEventSyncIdle();
-    cleanupExtensionRefresh();
+    await cleanupExtensionRefresh();
     globalThis.fetch = originalFetch;
     UsageEventStore.prototype.syncEventsFromApi = originalSyncEventsFromApi;
     UsageEventStore.prototype.upsertEvents = originalUpsertEvents;

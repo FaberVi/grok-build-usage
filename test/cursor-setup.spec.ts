@@ -47,7 +47,7 @@ describe("ensureSetup", () => {
     expect(getCachedSetup("session")).toBeNull();
   });
 
-  it("returns null when stripe and summary fail even if usage succeeds", async () => {
+  it("returns a degraded personal setup when stripe and summary fail but usage succeeds", async () => {
     globalThis.fetch = async (input) => {
       const url = String(input);
       if (url.includes("/api/usage?") && !url.includes("usage-summary")) {
@@ -56,7 +56,10 @@ describe("ensureSetup", () => {
       return failResponse();
     };
     const setup = await ensureSetup("user-1", "session", headers, "a@b.c");
-    expect(setup).toBeNull();
+    expect(setup?.isTeamMember).toBe(false);
+    expect(setup?.teamId).toBeUndefined();
+    expect(setup?.maxRequestUsage).toBe(500);
+    expect(setup?.stripeRecord).toBeNull();
     expect(getCachedSetup("session")).toBeNull();
   });
 

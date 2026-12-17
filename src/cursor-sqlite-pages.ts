@@ -246,14 +246,14 @@ export function readPage(
   pageNumber: number,
   pageSize: number,
 ): Buffer | null {
+  if (pageNumber < 1) return null;
   const page = Buffer.alloc(pageSize);
   const walOffset = walIndex?.pages.get(pageNumber);
   const bytesRead = walOffset === undefined || !walIndex
     ? readSync(dbFd, page, 0, pageSize, (pageNumber - 1) * pageSize)
     : readSync(walIndex.fd, page, 0, pageSize, walOffset);
 
-  if (bytesRead <= 0) return null;
-  return bytesRead === pageSize ? page : page.subarray(0, bytesRead);
+  return bytesRead === pageSize ? page : null;
 }
 
 export function collectTableLeafRecords(

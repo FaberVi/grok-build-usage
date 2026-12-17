@@ -11,6 +11,7 @@ export type PricingCatalogOverlay = {
 };
 
 const OVERLAY_FILENAME = "pricing-catalog-overlay.json";
+const OVERLAY_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 export class PricingCatalogStore {
   private readonly overlayPath: string;
@@ -24,6 +25,7 @@ export class PricingCatalogStore {
     try {
       const raw = JSON.parse(readFileSync(this.overlayPath, "utf8")) as PricingCatalogOverlay;
       if (!raw || typeof raw !== "object" || !raw.catalog) return null;
+      if (!Number.isFinite(raw.syncedAt) || Date.now() - raw.syncedAt > OVERLAY_MAX_AGE_MS) return null;
       return raw;
     } catch (err) {
       console.error("Failed to parse pricing catalog overlay", err);

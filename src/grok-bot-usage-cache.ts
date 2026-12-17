@@ -48,14 +48,27 @@ export function saveGrokBotUsageCache(
 
 /** Weekly window still open, or cache is recent enough to treat as same week. */
 export function isGrokBotUsageCacheValid(stored: StoredGrokBotUsage, now = Date.now()): boolean {
-  if (stored.resetsAtIso) {
-    const resetMs = Date.parse(stored.resetsAtIso);
-    if (Number.isFinite(resetMs) && now < resetMs) return true;
-  }
   const cachedMs = Date.parse(stored.cachedAtIso);
   if (!Number.isFinite(cachedMs)) return false;
   const maxAgeMs = 8 * 24 * 60 * 60 * 1000;
-  return now - cachedMs <= maxAgeMs;
+  if (now - cachedMs > maxAgeMs) return false;
+  if (stored.resetsAtIso) {
+    const resetMs = Date.parse(stored.resetsAtIso);
+    // An unparseable reset stamp (legacy rows) cannot prove week currency.
+    if (!Number.isFinite(resetMs)) return false;
+    if (now < resetMs) return true;
+    // The cached week has reset: only an entry written after the reset
+    // belongs to the current week.
+    return cachedMs >= resetMs;
+  }
+  if (stored.periodStartIso) {
+    const periodStartMs = Date.parse(stored.periodStartIso);
+    if (Number.isFinite(periodStartMs)) {
+      // No reset stamp: bound validity to the cached weekly period window.
+      return cachedMs >= periodStartMs && now < periodStartMs + 7 * 24 * 60 * 60 * 1000;
+    }
+  }
+  return true;
 }
 
 export function resolveGrokBotUsageWithCache(

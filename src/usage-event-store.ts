@@ -121,62 +121,79 @@ export class UsageEventStore {
     const select = this.db.prepare("SELECT payload_json, synced_at FROM usage_events");
     const byFingerprint = new Map<string, { event: UsageEvent; syncedAt: number }>();
 
-    while (select.step()) {
-      const row = select.getAsObject() as { payload_json?: string; synced_at?: number };
-      if (typeof row.payload_json !== "string") continue;
-      try {
-        const event = normalizeUsageEventRequests(JSON.parse(row.payload_json) as UsageEvent);
-        const fingerprint = usageEventFingerprint(event);
-        const syncedAt = typeof row.synced_at === "number" ? row.synced_at : 0;
-        const existing = byFingerprint.get(fingerprint);
-        if (!existing || syncedAt >= existing.syncedAt) {
-          byFingerprint.set(fingerprint, { event, syncedAt });
+    try {
+      while (select.step()) {
+        const row = select.getAsObject() as { payload_json?: string; synced_at?: number };
+        if (typeof row.payload_json !== "string") continue;
+        try {
+          const event = normalizeUsageEventRequests(JSON.parse(row.payload_json) as UsageEvent);
+          const fingerprint = usageEventFingerprint(event);
+          const syncedAt = typeof row.synced_at === "number" ? row.synced_at : 0;
+          const existing = byFingerprint.get(fingerprint);
+          if (!existing || syncedAt >= existing.syncedAt) {
+            byFingerprint.set(fingerprint, { event, syncedAt });
+          }
+        } catch {
+          // skip corrupt rows
         }
-      } catch {
-        // skip corrupt rows
       }
+    } finally {
+      select.free();
     }
-    select.free();
 
-    this.db.run("DELETE FROM usage_events");
+    this.db.run("BEGIN TRANSACTION");
+    try {
+      this.db.run("DELETE FROM usage_events");
 
-    if (byFingerprint.size > 0) {
-      const insert = this.db.prepare(`
-        INSERT INTO usage_events (
-          event_key, timestamp, conversation_id, model, kind, total_tokens, requests, spend_cents,
-          max_mode, input_tokens, output_tokens, cache_write_tokens, cache_read_tokens,
-          token_cost_cents, cursor_token_fee, is_token_based, is_headless, is_chargeable,
-          payload_json, synced_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `);
+      if (byFingerprint.size > 0) {
+        const insert = this.db.prepare(`
+          INSERT INTO usage_events (
+            event_key, timestamp, conversation_id, model, kind, total_tokens, requests, spend_cents,
+            max_mode, input_tokens, output_tokens, cache_write_tokens, cache_read_tokens,
+            token_cost_cents, cursor_token_fee, is_token_based, is_headless, is_chargeable,
+            payload_json, synced_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `);
 
-      for (const [fingerprint, { event, syncedAt }] of byFingerprint) {
-        insert.bind([
-          fingerprint,
-          event.timestamp,
-          event.conversationId ?? null,
-          event.model,
-          event.kind,
-          event.totalTokens ?? 0,
-          event.requests ?? 0,
-          event.spendCents ?? 0,
-          event.maxMode ? 1 : 0,
-          event.inputTokens ?? 0,
-          event.outputTokens ?? 0,
-          event.cacheWriteTokens ?? 0,
-          event.cacheReadTokens ?? 0,
-          event.tokenCostCents ?? 0,
-          event.cursorTokenFee ?? 0,
-          event.isTokenBasedCall ? 1 : 0,
-          event.isHeadless ? 1 : 0,
-          event.isChargeable ? 1 : 0,
-          JSON.stringify(event),
-          syncedAt,
-        ]);
-        insert.step();
-        insert.reset();
+        try {
+          for (const [fingerprint, { event, syncedAt }] of byFingerprint) {
+            insert.bind([
+              fingerprint,
+              event.timestamp,
+              event.conversationId ?? null,
+              event.model,
+              event.kind,
+              event.totalTokens ?? 0,
+              event.requests ?? 0,
+              event.spendCents ?? 0,
+              event.maxMode ? 1 : 0,
+              event.inputTokens ?? 0,
+              event.outputTokens ?? 0,
+              event.cacheWriteTokens ?? 0,
+              event.cacheReadTokens ?? 0,
+              event.tokenCostCents ?? 0,
+              event.cursorTokenFee ?? 0,
+              event.isTokenBasedCall ? 1 : 0,
+              event.isHeadless ? 1 : 0,
+              event.isChargeable ? 1 : 0,
+              JSON.stringify(event),
+              syncedAt,
+            ]);
+            insert.step();
+            insert.reset();
+          }
+        } finally {
+          insert.free();
+        }
       }
-      insert.free();
+      this.db.run("COMMIT");
+    } catch (err) {
+      try {
+        this.db.run("ROLLBACK");
+      } catch {
+        // Transaction already closed: surface the original error.
+      }
+      throw err;
     }
 
     this.setMeta("event_store_schema", "3");
@@ -211,20 +228,32 @@ export class UsageEventStore {
     // I payload esistenti nella finestra servono a distinguere un reinserimento
     // identico (niente bump) da una sincronizzazione che cambia davvero i dati.
     const priorPayloads = this.payloadsSince(sinceMs);
-    this.db.run("DELETE FROM usage_events WHERE timestamp >= ?", [sinceMs]);
-    const deletedCount = this.db.getRowsModified();
-    if (events.length === 0) {
-      if (deletedCount > 0) this.bumpRevision();
-      this.schedulePersist();
-      return 0;
+    this.db.run("BEGIN TRANSACTION");
+    try {
+      this.db.run("DELETE FROM usage_events WHERE timestamp >= ?", [sinceMs]);
+      const deletedCount = this.db.getRowsModified();
+      if (events.length === 0) {
+        this.db.run("COMMIT");
+        if (deletedCount > 0) this.bumpRevision();
+        this.schedulePersist();
+        return 0;
+      }
+      const { inserted, contentChanged } = this.insertEvents(
+        events,
+        "INSERT OR REPLACE",
+        priorPayloads,
+      );
+      this.db.run("COMMIT");
+      if (contentChanged) this.bumpRevision();
+      return inserted;
+    } catch (err) {
+      try {
+        this.db.run("ROLLBACK");
+      } catch {
+        // Transaction already closed: surface the original error.
+      }
+      throw err;
     }
-    const { inserted, contentChanged } = this.insertEvents(
-      events,
-      "INSERT OR REPLACE",
-      priorPayloads,
-    );
-    if (contentChanged) this.bumpRevision();
-    return inserted;
   }
 
   /** fingerprint → payload_json delle righe nella finestra, per il delta check del sync. */
@@ -251,8 +280,9 @@ export class UsageEventStore {
     stmt.bind([sinceMs]);
     let count = 0;
     if (stmt.step()) {
-      const row = stmt.getAsObject() as { count?: number };
-      count = typeof row.count === "number" ? row.count : 0;
+      const row = stmt.getAsObject() as { count?: unknown };
+      const parsed = Number(row.count);
+      count = Number.isFinite(parsed) && parsed > 0 ? Math.trunc(parsed) : 0;
     }
     stmt.free();
     return count;
@@ -263,16 +293,10 @@ export class UsageEventStore {
     insertMode: "INSERT" | "INSERT OR IGNORE" | "INSERT OR REPLACE",
     priorPayloads?: Map<string, string>,
   ): { inserted: number; contentChanged: boolean } {
+    if (insertMode !== "INSERT" && insertMode !== "INSERT OR IGNORE" && insertMode !== "INSERT OR REPLACE") {
+      throw new Error(`Unsupported insert mode: ${String(insertMode)}`);
+    }
     if (!this.db || events.length === 0) return { inserted: 0, contentChanged: false };
-
-    const stmt = this.db.prepare(`
-      ${insertMode} INTO usage_events (
-        event_key, timestamp, conversation_id, model, kind, total_tokens, requests, spend_cents,
-        max_mode, input_tokens, output_tokens, cache_write_tokens, cache_read_tokens,
-        token_cost_cents, cursor_token_fee, is_token_based, is_headless, is_chargeable,
-        payload_json, synced_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
 
     const now = Date.now();
     let inserted = 0;
@@ -284,53 +308,64 @@ export class UsageEventStore {
     const existingPayload = priorPayloads
       ? null
       : this.db.prepare("SELECT payload_json FROM usage_events WHERE event_key = ?");
-    for (const event of events) {
-      const normalized = normalizeUsageEventRequests(event);
-      const fingerprint = usageEventFingerprint(normalized);
-      const payloadJson = JSON.stringify(normalized);
-      if (nextPayloads) {
-        nextPayloads.set(fingerprint, payloadJson);
-      }
-      let differs = true;
-      if (nextPayloads) {
-        differs = priorPayloads?.get(fingerprint) !== payloadJson;
-      } else if (existingPayload) {
-        existingPayload.bind([fingerprint]);
-        if (existingPayload.step()) {
-          const row = existingPayload.getAsObject() as { payload_json?: string };
-          differs = row.payload_json !== payloadJson;
+    const stmt = this.db.prepare(`
+      ${insertMode} INTO usage_events (
+        event_key, timestamp, conversation_id, model, kind, total_tokens, requests, spend_cents,
+        max_mode, input_tokens, output_tokens, cache_write_tokens, cache_read_tokens,
+        token_cost_cents, cursor_token_fee, is_token_based, is_headless, is_chargeable,
+        payload_json, synced_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    try {
+      for (const event of events) {
+        const normalized = normalizeUsageEventRequests(event);
+        const fingerprint = usageEventFingerprint(normalized);
+        const payloadJson = JSON.stringify(normalized);
+        if (nextPayloads) {
+          nextPayloads.set(fingerprint, payloadJson);
         }
-        existingPayload.reset();
+        let differs = true;
+        if (nextPayloads) {
+          differs = priorPayloads?.get(fingerprint) !== payloadJson;
+        } else if (existingPayload) {
+          existingPayload.bind([fingerprint]);
+          if (existingPayload.step()) {
+            const row = existingPayload.getAsObject() as { payload_json?: string };
+            differs = row.payload_json !== payloadJson;
+          }
+          existingPayload.reset();
+        }
+        if (differs) contentChanged = true;
+        stmt.bind([
+          fingerprint,
+          normalized.timestamp,
+          normalized.conversationId ?? null,
+          normalized.model,
+          normalized.kind,
+          normalized.totalTokens ?? 0,
+          normalized.requests ?? 0,
+          normalized.spendCents ?? 0,
+          normalized.maxMode ? 1 : 0,
+          normalized.inputTokens ?? 0,
+          normalized.outputTokens ?? 0,
+          normalized.cacheWriteTokens ?? 0,
+          normalized.cacheReadTokens ?? 0,
+          normalized.tokenCostCents ?? 0,
+          normalized.cursorTokenFee ?? 0,
+          normalized.isTokenBasedCall ? 1 : 0,
+          normalized.isHeadless ? 1 : 0,
+          normalized.isChargeable ? 1 : 0,
+          payloadJson,
+          now,
+        ]);
+        stmt.step();
+        if (this.db.getRowsModified() > 0) inserted += 1;
+        stmt.reset();
       }
-      if (differs) contentChanged = true;
-      stmt.bind([
-        fingerprint,
-        normalized.timestamp,
-        normalized.conversationId ?? null,
-        normalized.model,
-        normalized.kind,
-        normalized.totalTokens ?? 0,
-        normalized.requests ?? 0,
-        normalized.spendCents ?? 0,
-        normalized.maxMode ? 1 : 0,
-        normalized.inputTokens ?? 0,
-        normalized.outputTokens ?? 0,
-        normalized.cacheWriteTokens ?? 0,
-        normalized.cacheReadTokens ?? 0,
-        normalized.tokenCostCents ?? 0,
-        normalized.cursorTokenFee ?? 0,
-        normalized.isTokenBasedCall ? 1 : 0,
-        normalized.isHeadless ? 1 : 0,
-        normalized.isChargeable ? 1 : 0,
-        payloadJson,
-        now,
-      ]);
-      stmt.step();
-      if (this.db.getRowsModified() > 0) inserted += 1;
-      stmt.reset();
+    } finally {
+      existingPayload?.free();
+      stmt.free();
     }
-    existingPayload?.free();
-    stmt.free();
     // I set devono coincidere per intero: una riga cancellata e non reinserita
     // (o una nuova) è un cambiamento anche se nessun payload è diverso.
     if (priorPayloads && nextPayloads && priorPayloads.size !== nextPayloads.size) {
@@ -377,8 +412,9 @@ export class UsageEventStore {
     const stmt = this.db.prepare(sql);
     let count = 0;
     if (stmt.step()) {
-      const row = stmt.getAsObject() as { count?: number };
-      count = typeof row.count === "number" ? row.count : 0;
+      const row = stmt.getAsObject() as { count?: unknown };
+      const parsed = Number(row.count);
+      count = Number.isFinite(parsed) && parsed > 0 ? Math.trunc(parsed) : 0;
     }
     stmt.free();
     return count;
@@ -435,6 +471,7 @@ export class UsageEventStore {
 
   private persist(): void {
     if (!this.db) return;
+    mkdirSync(this.storageDir, { recursive: true });
     const tmpPath = this.dbPath + ".tmp";
     writeFileSync(tmpPath, Buffer.from(this.db.export()));
     try {

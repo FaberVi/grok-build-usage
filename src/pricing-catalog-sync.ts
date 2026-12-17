@@ -66,13 +66,19 @@ function applyScheduledNoteRates(row: ParsedPricingRow, asOf: string): ParsedPri
   if (!match) return row;
   const effective = englishDateToIso(match[1]!);
   if (!effective || asOf < effective) return row;
+  const input = Number(match[2]);
+  const cacheRead = Number(match[3]);
+  const output = Number(match[4]);
+  if (![input, cacheRead, output].every((value) => Number.isFinite(value) && value >= 0)) {
+    return row;
+  }
   return {
     ...row,
     rates: {
       ...row.rates,
-      input: Number(match[2]),
-      cacheRead: Number(match[3]),
-      output: Number(match[4]),
+      input,
+      cacheRead,
+      output,
     },
   };
 }

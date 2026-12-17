@@ -191,9 +191,15 @@ describe("parseUsageEvent", () => {
   });
 
   it("maps included and non-charged event kinds", () => {
-    expect(parseUsageEvent({ kind: "USAGE_EVENT_KIND_INCLUDED_IN_BUSINESS", tokenUsage: {} })?.kind).toBe("Included");
-    expect(parseUsageEvent({ kind: "USAGE_EVENT_KIND_ERRORED_NOT_CHARGED", tokenUsage: {} })?.kind).toBe("Errored");
-    expect(parseUsageEvent({ kind: "USAGE_EVENT_KIND_ABORTED_NOT_CHARGED", tokenUsage: {} })?.kind).toBe("Aborted");
+    expect(parseUsageEvent({ timestamp: "1750000000000", kind: "USAGE_EVENT_KIND_INCLUDED_IN_BUSINESS", tokenUsage: {} })?.kind).toBe("Included");
+    expect(parseUsageEvent({ timestamp: "1750000000000", kind: "USAGE_EVENT_KIND_ERRORED_NOT_CHARGED", tokenUsage: {} })?.kind).toBe("Errored");
+    expect(parseUsageEvent({ timestamp: "1750000000000", kind: "USAGE_EVENT_KIND_ABORTED_NOT_CHARGED", tokenUsage: {} })?.kind).toBe("Aborted");
+  });
+
+  it("rejects events without a valid timestamp", () => {
+    expect(parseUsageEvent({ kind: "USAGE_EVENT_KIND_INCLUDED_IN_BUSINESS", tokenUsage: {} })).toBeNull();
+    expect(parseUsageEvent({ timestamp: "not-a-date", kind: "USAGE_EVENT_KIND_INCLUDED_IN_BUSINESS", tokenUsage: {} })).toBeNull();
+    expect(parseUsageEvent({ timestamp: 0, kind: "USAGE_EVENT_KIND_INCLUDED_IN_BUSINESS", tokenUsage: {} })).toBeNull();
   });
 
   it("parses events from the usage-events-page1 fixture", () => {
@@ -217,6 +223,7 @@ describe("parseUsageEvent", () => {
 
   it("counts one call per included token-metered event instead of summing requestsCosts", () => {
     const parsed = parseUsageEvent({
+      timestamp: "1750000000000",
       kind: "USAGE_EVENT_KIND_INCLUDED_IN_BUSINESS",
       isTokenBasedCall: true,
       requestsCosts: 29648584,
@@ -383,7 +390,7 @@ describe("enrichUsageFromEvents", () => {
   it("fills included usage from billing-cycle events when API totals are zero", () => {
     const enriched = enrichUsageFromEvents(base, events, Date.parse("2026-07-05T12:00:00.000Z"));
     expect(enriched.includedRequests.used).toBe(1);
-    expect(enriched.includedRequests.limit).toBe(1);
+    expect(enriched.includedRequests.limit).toBe(0);
   });
 
   it("keeps a fractional included total instead of rounding to an integer", () => {

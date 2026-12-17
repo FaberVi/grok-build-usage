@@ -57,7 +57,13 @@ function buildUnlimitedOnDemand(
     onDemandEnabled: true,
     spendDollars: mySpendDollars,
     limitDollars: null,
-    breakdown: finalizeBreakdown(0, mySpendDollars, othersSpendDollars, isTeamPool),
+    breakdown: {
+      mySpendDollars,
+      othersSpendDollars,
+      totalSpendDollars: mySpendDollars + othersSpendDollars,
+      remainingDollars: null,
+      isTeamPool,
+    },
   };
 }
 

@@ -1,7 +1,7 @@
 import { cursorHeaders, getCursorToken } from "./cursor-auth";
 import { apiLog } from "./cursor-api-logger";
 import type { AuthInfo, CursorHeaders, DailySpendRow, SetupCache, UsageEvent } from "./cursor-api-types";
-import { asRecord, matchesTeamMember, MAX_USAGE_EVENT_PAGES, safeJson, toNumber, withTimeout } from "./cursor-api-utils";
+import { asRecord, matchesTeamMember, MAX_USAGE_EVENT_PAGES, parseTimestamp, safeJson, toNumber, withTimeout } from "./cursor-api-utils";
 import { ensureSetup } from "./cursor-setup";
 import { normalizeUsageEventRequests, parseUsageEvent } from "./cursor-usage-parsing";
 
@@ -196,7 +196,17 @@ export async function fetchUsageEvents(opts: FetchUsageEventsOptions = {}): Prom
 
   const headers = cursorHeaders(auth.sessionToken);
   const setup = await ensureSetup(auth.userId, auth.sessionToken, headers, auth.email);
-  const teamId = setup?.teamId ?? 0;
+  if (!setup) {
+    apiLog("Failed to get extension setup for events");
+    return {
+      events: [],
+      complete: false,
+      truncated: false,
+      totalCovered: false,
+      failureReason: "Extension setup unavailable (Stripe and summary both failed)",
+    };
+  }
+  const teamId = setup.teamId ?? 0;
 
   const endDate = Date.now();
   const lookbackDays = opts.lookbackDays ?? 31;
@@ -214,6 +224,7 @@ export async function fetchUsageEvents(opts: FetchUsageEventsOptions = {}): Prom
   let stoppedOnShortPage = false;
   let hitPageCap = false;
   let pagesConsumed = 0;
+  let droppedInvalidTimestamp = 0;
 
   type PageFetch =
     | { ok: true; events: unknown[]; totalCount: number | null }
@@ -263,7 +274,12 @@ export async function fetchUsageEvents(opts: FetchUsageEventsOptions = {}): Prom
     fetchedRaw += events.length;
     for (const event of events) {
       const parsed = parseUsageEvent(event);
-      if (parsed) allEvents.push(parsed);
+      if (parsed) {
+        allEvents.push(parsed);
+      } else {
+        const record = asRecord(event);
+        if (record && parseTimestamp(record.timestamp) <= 0) droppedInvalidTimestamp += 1;
+      }
     }
     if (events.length < pageSize) {
       stoppedOnShortPage = true;
@@ -353,6 +369,9 @@ export async function fetchUsageEvents(opts: FetchUsageEventsOptions = {}): Prom
     apiLog(`Stopped usage events fetch after ${maxPages} page(s)`);
   }
 
+  if (droppedInvalidTimestamp > 0) {
+    apiLog(`Dropped ${droppedInvalidTimestamp} usage events with invalid timestamps`);
+  }
   apiLog(`Fetched ${allEvents.length} usage events across ${pagesConsumed} page(s)`);
   return {
     events: allEvents.map(normalizeUsageEventRequests),

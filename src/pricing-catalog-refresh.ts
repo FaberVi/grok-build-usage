@@ -29,6 +29,16 @@ export function initPricingCatalogRefresh(
 
 let pricingSyncInFlight: Promise<PricingSyncResult> | null = null;
 
+let pricingGeneration = 0;
+
+/** Drop callbacks/store at teardown so an in-flight sync cannot post state afterwards. */
+export function teardownPricingCatalogRefresh(): void {
+  pricingGeneration += 1;
+  pricingCatalogStore = null;
+  postDashboardState = null;
+  logFn = () => {};
+}
+
 export async function refreshPricingCatalog(): Promise<PricingSyncResult> {
   if (!pricingCatalogStore) {
     throw new Error("Extension not initialized");
@@ -36,9 +46,13 @@ export async function refreshPricingCatalog(): Promise<PricingSyncResult> {
   if (pricingSyncInFlight) return pricingSyncInFlight;
 
   pricingSyncInFlight = (async () => {
+  const store = pricingCatalogStore;
+  if (!store) throw new Error("Extension not initialized");
+  const generation = pricingGeneration;
   logFn("Syncing pricing catalog from GrokBuild docs...");
-  const result = await syncPricingCatalog(pricingCatalogStore);
-  const overlay = pricingCatalogStore.load();
+  const result = await syncPricingCatalog(store);
+  if (generation !== pricingGeneration) return result;
+  const overlay = store.load();
   setPricingCatalogOverlay(
     overlay?.catalog ?? null,
     result.syncedAt,

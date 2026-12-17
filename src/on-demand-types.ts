@@ -2,7 +2,8 @@ export type OnDemandBreakdown = {
   mySpendDollars: number;
   othersSpendDollars: number;
   totalSpendDollars: number;
-  remainingDollars: number;
+  /** Null for unlimited states: there is no cap to compute a remainder from. */
+  remainingDollars: number | null;
   isTeamPool: boolean;
 };
 

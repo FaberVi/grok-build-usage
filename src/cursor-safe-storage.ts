@@ -180,7 +180,9 @@ function unprotectDpapi(blob: Buffer): Promise<Buffer> {
       if (settled) return;
       settled = true;
       if (timer) clearTimeout(timer);
-      reject(new Error(KEY_UNWRAP_FAILED));
+      reject(new Error(KEY_UNWRAP_FAILED, {
+        cause: Buffer.concat(stderrChunks).toString("utf8").trim().slice(0, 200) || undefined,
+      }));
       try {
         child.kill();
       } catch {
@@ -189,9 +191,10 @@ function unprotectDpapi(blob: Buffer): Promise<Buffer> {
     };
     timer = setTimeout(fail, HELPER_TIMEOUT_MS);
     const stdout: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
     child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
     child.stdout.on("error", fail);
-    child.stderr.on("data", () => {});
+    child.stderr.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
     child.stderr.on("error", fail);
     child.stdin.on("error", fail);
     child.on("error", fail);
@@ -200,7 +203,9 @@ function unprotectDpapi(blob: Buffer): Promise<Buffer> {
       settled = true;
       clearTimeout(timer);
       if (code !== 0) {
-        reject(new Error(KEY_UNWRAP_FAILED));
+        reject(new Error(KEY_UNWRAP_FAILED, {
+          cause: Buffer.concat(stderrChunks).toString("utf8").trim().slice(0, 200) || undefined,
+        }));
         return;
       }
       const text = Buffer.concat(stdout).toString("utf8").trim();
@@ -249,7 +254,9 @@ function readKeychainPassword(): Promise<string> {
       if (settled) return;
       settled = true;
       if (timer) clearTimeout(timer);
-      reject(new Error(KEYCHAIN_MISSING));
+      reject(new Error(KEYCHAIN_MISSING, {
+        cause: Buffer.concat(stderrChunks).toString("utf8").trim().slice(0, 200) || undefined,
+      }));
       try {
         child.kill();
       } catch {
@@ -258,9 +265,10 @@ function readKeychainPassword(): Promise<string> {
     };
     timer = setTimeout(fail, HELPER_TIMEOUT_MS);
     const stdout: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
     child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
     child.stdout.on("error", fail);
-    child.stderr.on("data", () => {});
+    child.stderr.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
     child.stderr.on("error", fail);
     child.on("error", fail);
     child.on("close", (code) => {
@@ -269,7 +277,9 @@ function readKeychainPassword(): Promise<string> {
       clearTimeout(timer);
       const password = Buffer.concat(stdout).toString("utf8").trim();
       if (code !== 0 || password === "") {
-        reject(new Error(KEYCHAIN_MISSING));
+        reject(new Error(KEYCHAIN_MISSING, {
+          cause: Buffer.concat(stderrChunks).toString("utf8").trim().slice(0, 200) || undefined,
+        }));
         return;
       }
       resolve(password);

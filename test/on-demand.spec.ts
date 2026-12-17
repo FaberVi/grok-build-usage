@@ -159,7 +159,7 @@ describe("buildOnDemandFromSpendLimit", () => {
       mySpendDollars: 25,
       othersSpendDollars: 100,
       totalSpendDollars: 125,
-      remainingDollars: 0,
+      remainingDollars: null,
       isTeamPool: true,
     });
   });

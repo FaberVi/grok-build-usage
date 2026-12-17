@@ -88,13 +88,6 @@ export const local = {
   breakdownSortOrder: persisted.breakdownSortOrder || "desc",
   breakdownShowGrokBot: persisted.breakdownShowGrokBot !== false,
   mainTab: MAIN_TABS.includes(persisted.mainTab) ? persisted.mainTab : "usage",
-  sectionOpen: {
-    usage: persisted.sectionOpen?.usage !== false,
-    pool: persisted.sectionOpen?.pool !== false,
-    breakdown: persisted.sectionOpen?.breakdown !== false,
-    pricing: persisted.sectionOpen?.pricing !== false,
-    events: persisted.sectionOpen?.events !== false,
-  },
   eventsPage: Math.max(1, persisted.eventsPage || 1),
   eventsPageSize: EVENTS_PAGE_SIZES.includes(persisted.eventsPageSize)
     ? persisted.eventsPageSize
@@ -157,18 +150,20 @@ export function updateChart(next) {
   refs.chart = next;
 }
 
-export function setPoolChart(next) {
+export function setPoolChart(create) {
   if (refs.poolChart) {
     refs.poolChart.destroy();
+    refs.poolChart = null;
   }
-  refs.poolChart = next;
+  refs.poolChart = create ? create() : null;
 }
 
-export function setPoolPaceChart(next) {
+export function setPoolPaceChart(create) {
   if (refs.poolPaceChart) {
     refs.poolPaceChart.destroy();
+    refs.poolPaceChart = null;
   }
-  refs.poolPaceChart = next;
+  refs.poolPaceChart = create ? create() : null;
 }
 
 export function setSelectedEventKey(next) {
@@ -211,7 +206,6 @@ export function persistLocal() {
     breakdownSortOrder: local.breakdownSortOrder,
     breakdownShowGrokBot: local.breakdownShowGrokBot,
     mainTab: local.mainTab,
-    sectionOpen: local.sectionOpen,
     eventsPage: local.eventsPage,
     eventsPageSize: local.eventsPageSize,
     grokEventsPage: local.grokEventsPage,
@@ -265,20 +259,6 @@ export function paginateList(items, page, pageSize) {
     startIndex,
     endIndex,
   };
-}
-
-function setSectionCollapsed(section, isOpen) {
-  const bodyEl = document.getElementById("section-body-" + section);
-  if (!bodyEl) return;
-  bodyEl.classList.toggle("hidden", !isOpen);
-}
-
-export function applySectionState() {
-  setSectionCollapsed("usage", true);
-  setSectionCollapsed("pool", true);
-  setSectionCollapsed("breakdown", true);
-  setSectionCollapsed("pricing", true);
-  setSectionCollapsed("events", true);
 }
 
 export function poolsTabAvailable() {

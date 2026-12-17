@@ -10,7 +10,6 @@ import {
   resetEventsPage,
   resetGrokEventsPage,
   setState,
-  switchMainTab,
   ui,
   vscode,
 } from "./core.js";
@@ -78,7 +77,7 @@ ui.usageFilter?.addEventListener("change", () => {
   renderBreakdown();
 });
 
-ui.tableHead.addEventListener("click", (e) => {
+if (ui.tableHead) ui.tableHead.addEventListener("click", (e) => {
   const th = e.target.closest("th.sortable");
   if (!th) return;
   const key = th.dataset.sort;
@@ -94,7 +93,7 @@ ui.tableHead.addEventListener("click", (e) => {
   renderTable();
 });
 
-ui.tableBody.addEventListener("click", (e) => {
+if (ui.tableBody) ui.tableBody.addEventListener("click", (e) => {
   const row = e.target.closest("tr[data-event-key]");
   if (!row) return;
   const eventKey = row.dataset.eventKey;
@@ -164,7 +163,7 @@ if (ui.breakdownBody) {
   });
 }
 
-ui.refreshBtn.addEventListener("click", () => {
+if (ui.refreshBtn) ui.refreshBtn.addEventListener("click", () => {
   if (ui.refreshBtn.disabled) return;
   setRefreshButtonLoading(true);
   vscode.postMessage({ type: "refresh" });
@@ -193,9 +192,9 @@ if (ui.currencySelect) {
   });
 }
 
-ui.exportBtn.addEventListener("click", exportCsv);
+if (ui.exportBtn) ui.exportBtn.addEventListener("click", exportCsv);
 
-ui.pagination.addEventListener("click", (e) => {
+if (ui.pagination) ui.pagination.addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-action]");
   if (!btn || btn.disabled) return;
   const events = getSortedEvents();
@@ -210,7 +209,7 @@ ui.pagination.addEventListener("click", (e) => {
   renderTable();
 });
 
-ui.pagination.addEventListener("change", (e) => {
+if (ui.pagination) ui.pagination.addEventListener("change", (e) => {
   if (e.target.id !== "events-page-size") return;
   const nextSize = Number(e.target.value);
   if (!EVENTS_PAGE_SIZES.includes(nextSize) || nextSize === local.eventsPageSize) return;
@@ -246,15 +245,6 @@ if (ui.grokPagination) {
     renderGrokBotTable();
   });
 }
-
-document.querySelectorAll(".dashboard-tab[data-main-tab]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const tab = btn.dataset.mainTab;
-    if (!tab || tab === local.mainTab) return;
-    switchMainTab(tab);
-    rerenderCharts();
-  });
-});
 
 if (ui.eventDetailClose) {
   ui.eventDetailClose.addEventListener("click", closeActivityDetail);

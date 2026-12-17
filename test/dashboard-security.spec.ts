@@ -43,4 +43,20 @@ describe("dashboard security hardening", () => {
     expect(isSafeConversationId("id with space")).toBe(false);
     expect(isSafeConversationId("a".repeat(129))).toBe(false);
   });
+
+  it("binds the main-tab click handler where rerenderCharts is defined", () => {
+    const interactions = readFileSync("media/dashboard/modules/dashboard-interactions.js", "utf-8");
+    const main = readFileSync("media/dashboard/modules/main.js", "utf-8");
+    expect(interactions).not.toContain("rerenderCharts(");
+    expect(main).toContain('querySelectorAll(".dashboard-tab[data-main-tab]")');
+    expect(main).toMatch(/data-main-tab[\s\S]*?switchMainTab\(tab\);\s*rerenderCharts\(\);/);
+  });
+
+  it("destroys the previous pool chart before constructing a new one", () => {
+    const poolChart = readFileSync("media/dashboard/modules/pool-chart.js", "utf-8");
+    expect(poolChart).toContain("setPoolChart(() => new Chart");
+    expect(poolChart).toContain("setPoolPaceChart(() => new Chart");
+    expect(poolChart).not.toContain("setPoolChart(new Chart");
+    expect(poolChart).not.toContain("setPoolPaceChart(new Chart");
+  });
 });

@@ -129,7 +129,7 @@ function renderPoolPaceChart(series, muted, grid) {
     ...apiResiduals.map(Math.abs),
   );
 
-  setPoolPaceChart(new Chart(ui.poolPaceCanvas.getContext("2d"), {
+  setPoolPaceChart(() => new Chart(ui.poolPaceCanvas.getContext("2d"), {
     type: "bar",
     data: {
       labels: series.labels,
@@ -216,7 +216,7 @@ export function renderPoolChart() {
   const muted = styles.getPropertyValue("--muted").trim() || "rgba(255,255,255,0.55)";
   const grid = styles.getPropertyValue("--border").trim() || "rgba(255,255,255,0.06)";
 
-  setPoolChart(new Chart(ui.poolCanvas.getContext("2d"), {
+  setPoolChart(() => new Chart(ui.poolCanvas.getContext("2d"), {
     type: "line",
     data: {
       labels: series.labels,

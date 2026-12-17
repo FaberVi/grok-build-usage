@@ -5,13 +5,18 @@ import { DEFAULT_EUR_USD_RATE } from "./dashboard-locale";
 const FRANKFURTER_URL = "https://api.frankfurter.app/latest?from=USD&to=EUR";
 
 let eurPerUsd = DEFAULT_EUR_USD_RATE;
+let lastSuccessfulFetchMs = 0;
+const EUR_RATE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 export function getEurPerUsd(): number {
   return eurPerUsd;
 }
 
 export function setEurPerUsd(rate: number): void {
-  if (Number.isFinite(rate) && rate > 0) eurPerUsd = rate;
+  if (Number.isFinite(rate) && rate > 0) {
+    eurPerUsd = rate;
+    lastSuccessfulFetchMs = 0;
+  }
 }
 
 export function parseEurPerUsd(payload: unknown): number | null {
@@ -24,11 +29,17 @@ export function parseEurPerUsd(payload: unknown): number | null {
 
 /** Refresh the USD→EUR rate. A failed request keeps the previous rate. */
 export async function refreshEurPerUsd(): Promise<number> {
+  if (lastSuccessfulFetchMs > 0 && Date.now() - lastSuccessfulFetchMs < EUR_RATE_MAX_AGE_MS) {
+    return eurPerUsd;
+  }
   try {
     const res = await fetch(FRANKFURTER_URL, withTimeout());
     if (!res.ok) return eurPerUsd;
     const rate = parseEurPerUsd(await res.json());
-    if (rate !== null) eurPerUsd = rate;
+    if (rate !== null) {
+      eurPerUsd = rate;
+      lastSuccessfulFetchMs = Date.now();
+    }
   } catch {
     // Offline or blocked: keep the last rate, including the bundled fallback.
   }
