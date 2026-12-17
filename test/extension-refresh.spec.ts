@@ -7,6 +7,8 @@ import type * as vscode from "vscode";
 import type { SetupCache } from "../src/cursor-api-types";
 import { CONVERSATION_PREVIEW_KEY } from "../src/dashboard-locale";
 import { UsageEventStore } from "../src/usage-event-store";
+import { MAX_STORE_SYNC_PAGES, MAX_USAGE_EVENT_PAGES } from "../src/cursor-api-utils";
+import { EVENT_HISTORY_SYNC_OVERLAP_MS } from "../src/usage-refresh-fetch";
 
 const invalidateSetupCache = mock(() => {});
 
@@ -147,6 +149,7 @@ let postLoadingThrows = false;
 let backgroundSyncBlocked: Promise<void> | null = null;
 let releaseBackgroundSync: (() => void) | null = null;
 let onBackgroundSyncBlocked: (() => void) | null = null;
+let lastEventsStartDate: string | null = null;
 
 const summaryWithPlan = {
   individualUsage: {
@@ -174,7 +177,7 @@ let originalUpsertEvents: typeof UsageEventStore.prototype.upsertEvents;
 let storageDir: string;
 
 function installFetchMock(): void {
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, init) => {
     const url = String(input);
 
     if (url.includes("/api/usage-summary")) {
@@ -196,6 +199,12 @@ function installFetchMock(): void {
         throw new Error("events failed");
       }
       usageEventsHttpCalls += 1;
+      try {
+        const body = JSON.parse(String(init?.body ?? "")) as { startDate?: string };
+        lastEventsStartDate = body.startDate ?? null;
+      } catch {
+        lastEventsStartDate = null;
+      }
       const serveFullPage =
         !eventsFetchComplete &&
         (completeUsageEventsAfterCalls === null || usageEventsHttpCalls <= completeUsageEventsAfterCalls);
@@ -255,11 +264,17 @@ describe("updateUsage force refresh", () => {
   const statusBarItem = { text: "$(pulse) Usage", show: () => {} } as vscode.StatusBarItem;
   const outputChannel = { appendLine: () => {} } as unknown as vscode.OutputChannel;
   const globalStorageUri = { fsPath: "" };
+  const globalStateValues = new Map<string, unknown>();
   const extensionContext = {
     globalState: {
       // Abilita l'anteprima conversazioni: i test di refresh la esercitano.
-      get: (key: string) => key === CONVERSATION_PREVIEW_KEY,
-      update: async () => {},
+      // Le altre chiavi usano una mappa reale: la cache Grok e la coverage
+      // della sync storica devono persistere tra i refresh dello stesso test.
+      get: (key: string) =>
+        key === CONVERSATION_PREVIEW_KEY ? true : globalStateValues.get(key),
+      update: async (key: string, value: unknown) => {
+        globalStateValues.set(key, value);
+      },
     },
     globalStorageUri,
     extensionPath: process.cwd(),
@@ -285,6 +300,8 @@ describe("updateUsage force refresh", () => {
     backgroundSyncBlocked = null;
     releaseBackgroundSync = null;
     onBackgroundSyncBlocked = null;
+    lastEventsStartDate = null;
+    globalStateValues.clear();
     firstFetchGate = null;
     releaseFirstFetch = null;
     secondFetchGate = null;
@@ -430,12 +447,14 @@ describe("updateUsage force refresh", () => {
   it("uses upsert when force refresh receives an incomplete event snapshot", async () => {
     eventsFetchComplete = false;
     await updateUsage({ force: true });
-    for (let i = 0; i < 400 && usageEventsHttpCalls < 110; i++) {
-      await new Promise((r) => setTimeout(r, 0));
-    }
+    const { waitForBackgroundEventSyncIdle } = await import("../src/usage-refresh-fetch");
+    await waitForBackgroundEventSyncIdle();
+    expect(usageEventsHttpCalls).toBeGreaterThanOrEqual(
+      MAX_USAGE_EVENT_PAGES + MAX_STORE_SYNC_PAGES,
+    );
     expect(syncEventsFromApiCalls).toBe(0);
     expect(upsertEventsCalls).toBeGreaterThanOrEqual(1);
-  });
+  }, 120_000);
 
   it("coalesces concurrent force refreshes into one extra fetch", async () => {
     firstFetchGate = new Promise<void>((resolve) => {
@@ -517,11 +536,12 @@ describe("updateUsage force refresh", () => {
   it("records partial sync warning when the full history sync hits the page cap", async () => {
     eventsFetchComplete = false;
     await updateUsage({ force: true });
-    for (let i = 0; i < 400 && usageEventsHttpCalls < 110; i++) {
-      await new Promise((r) => setTimeout(r, 0));
-    }
+    const { waitForBackgroundEventSyncIdle } = await import("../src/usage-refresh-fetch");
+    await waitForBackgroundEventSyncIdle();
     const state = getDashboardState();
-    expect(usageEventsHttpCalls).toBeGreaterThanOrEqual(110);
+    expect(usageEventsHttpCalls).toBeGreaterThanOrEqual(
+      MAX_USAGE_EVENT_PAGES + MAX_STORE_SYNC_PAGES,
+    );
     expect(state.eventsComplete).toBeFalse();
     expect(
       state.warnings.some(
@@ -529,7 +549,26 @@ describe("updateUsage force refresh", () => {
           w.message.toLowerCase().includes("partial") || w.message.toLowerCase().includes("parziale"),
       ),
     ).toBeTrue();
-  });
+  }, 120_000);
+
+  it("retries the background history sync on a later periodic refresh after a page-cap sync", async () => {
+    eventsFetchComplete = false;
+    await updateUsage({ force: true });
+    const { waitForBackgroundEventSyncIdle } = await import("../src/usage-refresh-fetch");
+    await waitForBackgroundEventSyncIdle();
+    expect(getDashboardState().eventsComplete).toBeFalse();
+    const callsAfterFirstSync = usageEventsHttpCalls;
+
+    // A non-force periodic refresh must requeue the full history sync instead
+    // of latching on the first failed attempt and only re-showing the warning.
+    await updateUsage();
+    await waitForBackgroundEventSyncIdle();
+
+    expect(usageEventsHttpCalls).toBeGreaterThanOrEqual(
+      callsAfterFirstSync + MAX_USAGE_EVENT_PAGES + MAX_STORE_SYNC_PAGES,
+    );
+    expect(getDashboardState().eventsComplete).toBeFalse();
+  }, 180_000);
 
   it("does not keep the page-limit warning when the background sync covers the window", async () => {
     eventsFetchComplete = false;
@@ -547,6 +586,31 @@ describe("updateUsage force refresh", () => {
           w.message.toLowerCase().includes("partial") || w.message.toLowerCase().includes("parziale"),
       ),
     ).toBeFalse();
+  });
+
+  it("syncs only the missing head range when persisted coverage exists", async () => {
+    const seededStartMs = Date.now() - 61 * 86_400_000;
+    const seededEndMs = Date.now() - 10 * 86_400_000;
+    globalStateValues.set("eventHistoryCoverage", {
+      startMs: seededStartMs,
+      endMs: seededEndMs,
+    });
+    eventsFetchComplete = false;
+    completeUsageEventsAfterCalls = MAX_USAGE_EVENT_PAGES;
+    await updateUsage({ force: true });
+    const { waitForBackgroundEventSyncIdle } = await import("../src/usage-refresh-fetch");
+    await waitForBackgroundEventSyncIdle();
+
+    // The background sync's fetch starts at the persisted coverage end minus
+    // the overlap, not at the 60-day retention cutoff.
+    expect(lastEventsStartDate).toBe(String(seededEndMs - EVENT_HISTORY_SYNC_OVERLAP_MS));
+    const coverage = globalStateValues.get("eventHistoryCoverage") as {
+      startMs: number;
+      endMs: number;
+    };
+    expect(coverage.startMs).toBe(seededStartMs);
+    expect(coverage.endMs).toBeGreaterThan(seededEndMs);
+    expect(getDashboardState().eventsComplete).toBeTrue();
   });
 
   it("fetches conversation titles only for ids missing from the cache", async () => {

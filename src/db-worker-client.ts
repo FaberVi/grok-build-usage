@@ -158,6 +158,22 @@ let api: UsageEventStoreApi | null = null;
 // deve fallire e liberare la coda: altrimenti ogni operazione successiva
 // resterebbe in attesa a tempo indeterminato.
 const DB_WORKER_CALL_TIMEOUT_MS = 60_000;
+// One RPC carrying tens of thousands of events blows the 60s worker timeout
+// while the worker inserts row by row (observed at 50k events, which also
+// killed the worker mid-write). Bound every event-write RPC to a chunk that
+// finishes well within the timeout; chunks are separate messages, so reads
+// queued between them still get served.
+const EVENT_WRITE_CHUNK_SIZE = 2000;
+
+async function upsertEventsChunked(events: UsageEvent[]): Promise<number> {
+  let inserted = 0;
+  for (let offset = 0; offset < events.length; offset += EVENT_WRITE_CHUNK_SIZE) {
+    inserted += await call<number>("upsertEvents", [
+      events.slice(offset, offset + EVENT_WRITE_CHUNK_SIZE),
+    ]);
+  }
+  return inserted;
+}
 
 function dropWorkerInstance(target: Worker, reason: Error): void {
   const isCurrent = worker === target;
@@ -185,11 +201,24 @@ export function usageEventStoreApi(): UsageEventStoreApi {
       init: ensureStoreReady,
       upsertEvents: async (events) => {
         await ensureStoreReady();
-        return call("upsertEvents", [events]);
+        return upsertEventsChunked(events);
       },
       syncEventsFromApi: async (events, sinceMs, opts) => {
         await ensureStoreReady();
-        return call("syncEventsFromApi", [events, sinceMs, opts]);
+        if (events.length <= EVENT_WRITE_CHUNK_SIZE) {
+          return call("syncEventsFromApi", [events, sinceMs, opts]);
+        }
+        if (opts?.totalCovered) {
+          // Covered snapshot: clear the window first, then insert in chunks.
+          // Not atomic like the single-call replace, but a failed chunk leaves
+          // a partial window that the next sync completes (upserts are
+          // idempotent and the sync is retried on later refreshes).
+          await call("syncEventsFromApi", [[], sinceMs, { allowEmpty: true, totalCovered: true }]);
+        }
+        // Large uncovered snapshot: chunked upsert only, never delete. This
+        // mirrors the store guard that falls back to upsert (not replace)
+        // when the snapshot is shorter than the stored window.
+        return upsertEventsChunked(events);
       },
       getEventsSince: async (since) => {
         await ensureStoreReady();

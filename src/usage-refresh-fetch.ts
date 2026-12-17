@@ -133,6 +133,42 @@ function withoutIncompleteEventWarning(warnings: DashboardNotice[], locale: Dash
   return warnings.filter((warning) => warning.message !== incomplete);
 }
 
+/** Persisted coverage of the local event archive, across extension sessions. */
+export type EventHistoryCoverage = {
+  /** Oldest instant the archive is known complete from. */
+  startMs: number;
+  /** Newest instant a completed history sync had fetched up to. */
+  endMs: number;
+};
+
+const EVENT_HISTORY_COVERAGE_KEY = "eventHistoryCoverage";
+/** Already-covered range re-fetched on incremental syncs, to absorb ingestion
+ * delay and clock skew around the previous sync's end. */
+export const EVENT_HISTORY_SYNC_OVERLAP_MS = 86_400_000;
+
+export function readEventHistoryCoverage(memento: vscode.Memento): EventHistoryCoverage | null {
+  const raw = memento.get<EventHistoryCoverage>(EVENT_HISTORY_COVERAGE_KEY);
+  if (!raw || !Number.isFinite(raw.startMs) || !Number.isFinite(raw.endMs)) return null;
+  if (raw.endMs < raw.startMs) return null;
+  return { startMs: raw.startMs, endMs: raw.endMs };
+}
+
+/**
+ * Start instant for an incremental sync, or null when a full-window sync is
+ * required (no coverage, or coverage starts after the retention cutoff).
+ * The archive is persisted and purge only removes pre-cutoff rows, so a
+ * covered archive never needs its tail re-fetched: only the head range from
+ * the previous sync's end (minus overlap) to now can be missing.
+ */
+export function incrementalSyncStartMs(
+  coverage: EventHistoryCoverage | null,
+  cutoffMs: number,
+  now: number,
+): number | null {
+  if (!coverage || coverage.startMs > cutoffMs) return null;
+  return Math.min(Math.max(cutoffMs, coverage.endMs - EVENT_HISTORY_SYNC_OVERLAP_MS), now);
+}
+
 /** Download the retained event history and replace or upsert the local archive. */
 export async function runEventHistorySync(state: UsageRefreshState, host: UsageRefreshHost): Promise<void> {
   const now = Date.now();
@@ -141,12 +177,20 @@ export async function runEventHistorySync(state: UsageRefreshState, host: UsageR
   state.fullHistoryAttempted = true;
   state.eventHistorySyncInProgress = true;
   host.publishState();
-  host.log("Background event history sync started");
+  const coverage = readEventHistoryCoverage(host.globalState());
+  const incrementalStartMs = incrementalSyncStartMs(coverage, cutoffMs, now);
+  const fetchStartMs = incrementalStartMs ?? cutoffMs;
+  host.log(
+    incrementalStartMs !== null
+      ? `Background event history sync started (incremental from ${new Date(fetchStartMs).toISOString()})`
+      : "Background event history sync started",
+  );
 
   try {
+    const fetchEndMs = Date.now();
     const eventsResult = await fetchUsageEvents({
       maxPages: MAX_STORE_SYNC_PAGES,
-      startDateMs: cutoffMs,
+      startDateMs: fetchStartMs,
     });
     const warnings = withoutIncompleteEventWarning(state.lastWarnings, locale);
     let eventsComplete = eventsResult.complete && !eventsResult.truncated;
@@ -164,7 +208,10 @@ export async function runEventHistorySync(state: UsageRefreshState, host: UsageR
     try {
       const store = await host.ensureEventStore();
       if (eventsComplete) {
-        await store.syncEventsFromApi(eventsResult.events, cutoffMs, {
+        // Replace only the fetched range: for an incremental sync this keeps
+        // the already-covered older archive intact (deleting from cutoffMs
+        // with a head-only snapshot would wipe it).
+        await store.syncEventsFromApi(eventsResult.events, fetchStartMs, {
           allowEmpty: true,
           totalCovered: eventsResult.totalCovered,
         });
@@ -186,6 +233,21 @@ export async function runEventHistorySync(state: UsageRefreshState, host: UsageR
     }
 
     await host.refreshConversationTitles(state.lastEvents ?? []);
+    if (eventsComplete && storeWriteOk) {
+      // Persist coverage so the next session syncs only the missing head
+      // range instead of re-downloading the whole retention window. A
+      // truncated/failed sync leaves the previous coverage untouched: the
+      // partial upserts are idempotent and the retry re-fetches the range.
+      const nextCoverage: EventHistoryCoverage = {
+        startMs: incrementalStartMs !== null && coverage ? coverage.startMs : cutoffMs,
+        endMs: fetchEndMs,
+      };
+      try {
+        await host.globalState().update(EVENT_HISTORY_COVERAGE_KEY, nextCoverage);
+      } catch (err) {
+        host.log(`Event history coverage persist failed: ${failureMessage(err)}`);
+      }
+    }
     state.fullHistorySynced = eventsComplete;
     state.lastWarnings = warnings;
     state.lastEventsComplete = eventsComplete;
@@ -318,6 +380,11 @@ export async function runUpdateUsage(
           eventsComplete = state.lastEventsComplete;
         } else {
           eventsComplete = false;
+          // Requeue the background history sync for this cycle. Without this a
+          // failed or truncated first attempt latches fullHistoryAttempted=true
+          // and every later periodic refresh only re-shows the warning,
+          // never retrying the full sync (only a manual force refresh did).
+          state.quickFetchTruncated = true;
           warnings.push(dashboardNotice(t(locale, "warningEventsIncomplete"), failureReason));
         }
       } else {

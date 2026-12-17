@@ -1,6 +1,8 @@
 export const FETCH_TIMEOUT_MS = 15_000;
 export const MAX_USAGE_EVENT_PAGES = 10;
-export const MAX_STORE_SYNC_PAGES = 100;
+// 300 pages * 500 events = 150k events. Observed 60-day windows exceed 100k
+// events, so the previous 100-page cap could never cover a full history sync.
+export const MAX_STORE_SYNC_PAGES = 300;
 
 export function asRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;

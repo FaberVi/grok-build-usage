@@ -220,4 +220,91 @@ describe("fetchUsageEvents", () => {
     await fetchUsageEvents({ lookbackDays: 7, maxPages: 1 });
     expect(endDate - startDate).toBe(7 * 86_400_000);
   });
+
+  it("fetches remaining pages concurrently when the total is known", async () => {
+    let inFlight = 0;
+    let maxInFlight = 0;
+    let calls = 0;
+    globalThis.fetch = async (_url, init) => {
+      calls += 1;
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((r) => setTimeout(r, 10));
+      inFlight -= 1;
+      const body = JSON.parse(String(init?.body)) as { page: number };
+      const count = body.page === 3 ? 200 : 500;
+      const events = Array.from({ length: count }, (_, i) => ({
+        timestamp: String(Date.now() - (body.page * 1000 + i)),
+        model: "default",
+        kind: "USAGE_EVENT_KIND_INCLUDED_IN_BUSINESS",
+        tokenUsage: { inputTokens: 1, outputTokens: 0, totalCents: 0.1 },
+        chargedCents: 0,
+      }));
+      return new Response(
+        JSON.stringify({ totalUsageEventsCount: 1200, usageEventsDisplay: events }),
+        { status: 200 },
+      );
+    };
+
+    const result = await fetchUsageEvents({ lookbackDays: 7, maxPages: 10 });
+    expect(calls).toBe(3);
+    expect(result.events).toHaveLength(1200);
+    expect(result.complete).toBe(true);
+    expect(result.truncated).toBe(false);
+    expect(result.totalCovered).toBe(true);
+    expect(maxInFlight).toBeGreaterThan(1);
+  });
+
+  it("stops at the page cap when the known total needs more pages", async () => {
+    let calls = 0;
+    globalThis.fetch = async () => {
+      calls += 1;
+      const events = Array.from({ length: 500 }, (_, i) => ({
+        timestamp: String(Date.now() - i),
+        model: "default",
+        kind: "USAGE_EVENT_KIND_INCLUDED_IN_BUSINESS",
+        tokenUsage: { inputTokens: 1, outputTokens: 0, totalCents: 0.1 },
+        chargedCents: 0,
+      }));
+      return new Response(
+        JSON.stringify({ totalUsageEventsCount: 100_000, usageEventsDisplay: events }),
+        { status: 200 },
+      );
+    };
+
+    const result = await fetchUsageEvents({ lookbackDays: 7, maxPages: 2 });
+    expect(calls).toBe(2);
+    expect(result.events).toHaveLength(1000);
+    expect(result.complete).toBe(false);
+    expect(result.truncated).toBe(true);
+    expect(result.failureReason).toContain("Stopped after 2 page(s)");
+  });
+
+  it("retries a page once after HTTP 429", async () => {
+    let page2Attempts = 0;
+    globalThis.fetch = async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as { page: number };
+      if (body.page === 2) {
+        page2Attempts += 1;
+        if (page2Attempts === 1) return new Response("rate limited", { status: 429 });
+      }
+      const count = body.page === 2 ? 100 : 500;
+      const events = Array.from({ length: count }, (_, i) => ({
+        timestamp: String(Date.now() - (body.page * 1000 + i)),
+        model: "default",
+        kind: "USAGE_EVENT_KIND_INCLUDED_IN_BUSINESS",
+        tokenUsage: { inputTokens: 1, outputTokens: 0, totalCents: 0.1 },
+        chargedCents: 0,
+      }));
+      return new Response(
+        JSON.stringify({ totalUsageEventsCount: 600, usageEventsDisplay: events }),
+        { status: 200 },
+      );
+    };
+
+    const result = await fetchUsageEvents({ lookbackDays: 7, maxPages: 10 });
+    expect(page2Attempts).toBe(2);
+    expect(result.events).toHaveLength(600);
+    expect(result.complete).toBe(true);
+  });
 });

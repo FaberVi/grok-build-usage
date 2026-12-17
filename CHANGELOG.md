@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-17
+
+### Fixed
+- Partial event sync warning no longer sticks on large windows: the history sync page cap rises from 100 to 300 pages (150,000 events) so 60-day windows beyond 100,000 events can complete, event-store writes are chunked into 2,000-event worker calls (a single 50,000-event call timed out the DB worker at 60s), and a failed or truncated background sync is retried on later periodic refreshes instead of latching for the whole session.
+
+### Changed
+- Usage-event pages are fetched with bounded concurrency (6), bounded by the reported total, with one retry on HTTP 429, instead of one round-trip at a time.
+- History sync persists the archive coverage it has completed; later sessions fetch only the missing head range (24-hour overlap) instead of re-downloading the full retention window.
+- Maintenance update: `puppeteer` 26.3.0 (`package.json`, `package-lock.json`, and `bun.lock`).
+
 ## [1.2.2] - 2026-12-16
 
 ### Changed

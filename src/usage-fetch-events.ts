@@ -174,6 +174,11 @@ export type FetchUsageEventsResult = {
   failureReason: string | null;
 };
 
+// Pages are independent requests (page + pageSize). Page 1 still goes first
+// alone because its totalUsageEventsCount bounds how many pages exist; the
+// rest can be fetched a few at a time.
+const USAGE_EVENTS_FETCH_CONCURRENCY = 6;
+
 export async function fetchUsageEvents(opts: FetchUsageEventsOptions = {}): Promise<FetchUsageEventsResult> {
   apiLog("--- Fetching usage events ---");
 
@@ -200,7 +205,6 @@ export async function fetchUsageEvents(opts: FetchUsageEventsOptions = {}): Prom
     ? opts.startDateMs!
     : endDate - lookbackDays * 86_400_000;
   const pageSize = 500;
-  let page = 1;
   const allEvents: UsageEvent[] = [];
   let complete = true;
   let truncated = false;
@@ -208,53 +212,129 @@ export async function fetchUsageEvents(opts: FetchUsageEventsOptions = {}): Prom
   let fetchedRaw = 0;
   let reportedTotal: number | null = null;
   let stoppedOnShortPage = false;
+  let hitPageCap = false;
+  let pagesConsumed = 0;
 
-  while (page <= maxPages) {
-    const res = await fetch("https://cursor.com/api/dashboard/get-filtered-usage-events", withTimeout({
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        teamId,
-        startDate: String(startDate),
-        endDate: String(endDate),
-        page,
-        pageSize,
-      }),
-    }));
+  type PageFetch =
+    | { ok: true; events: unknown[]; totalCount: number | null }
+    | { ok: false; failureReason: string };
 
+  async function fetchPage(page: number): Promise<PageFetch> {
+    const requestPage = () =>
+      fetch("https://cursor.com/api/dashboard/get-filtered-usage-events", withTimeout({
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          teamId,
+          startDate: String(startDate),
+          endDate: String(endDate),
+          page,
+          pageSize,
+        }),
+      }));
+    let res = await requestPage();
+    if (res.status === 429) {
+      // Concurrent page fetches can burst the API rate limit: one retry after
+      // a short pause before declaring the fetch incomplete.
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      res = await requestPage();
+    }
     if (!res.ok) {
       apiLog(`get-filtered-usage-events failed: ${res.status}`);
-      complete = false;
-      failureReason = `HTTP ${res.status} from get-filtered-usage-events (page ${page})`;
-      break;
+      return {
+        ok: false,
+        failureReason: `HTTP ${res.status} from get-filtered-usage-events (page ${page})`,
+      };
     }
-
     const dataRecord = asRecord(await safeJson(res));
     if (!dataRecord) {
       apiLog("get-filtered-usage-events failed: invalid JSON");
-      complete = false;
-      failureReason = "Invalid JSON from get-filtered-usage-events";
-      break;
+      return { ok: false, failureReason: "Invalid JSON from get-filtered-usage-events" };
     }
-    const events: unknown[] = Array.isArray(dataRecord.usageEventsDisplay) ? dataRecord.usageEventsDisplay : [];
-    const totalCount = toNumber(dataRecord.totalUsageEventsCount);
-    if (page === 1) {
-      reportedTotal = totalCount;
-      apiLog(`Total usage events available: ${reportedTotal ?? "unknown"}`);
-    }
+    const events: unknown[] = Array.isArray(dataRecord.usageEventsDisplay)
+      ? dataRecord.usageEventsDisplay
+      : [];
+    return { ok: true, events, totalCount: toNumber(dataRecord.totalUsageEventsCount) };
+  }
 
+  /** Consume one fetched page in order; false when sequential consumption stops here. */
+  function appendPage(page: number, events: unknown[]): boolean {
+    pagesConsumed += 1;
     fetchedRaw += events.length;
     for (const event of events) {
       const parsed = parseUsageEvent(event);
       if (parsed) allEvents.push(parsed);
     }
-
     if (events.length < pageSize) {
       stoppedOnShortPage = true;
-      break;
+      return false;
     }
-    if (reportedTotal !== null && fetchedRaw >= reportedTotal) break;
-    page++;
+    if (reportedTotal !== null && fetchedRaw >= reportedTotal) return false;
+    if (page >= maxPages) {
+      hitPageCap = true;
+      return false;
+    }
+    return true;
+  }
+
+  async function fetchPagesConcurrently(fromPage: number, toPage: number): Promise<PageFetch[]> {
+    const results: PageFetch[] = new Array(toPage - fromPage + 1);
+    let nextPage = fromPage;
+    const worker = async (): Promise<void> => {
+      while (nextPage <= toPage) {
+        const page = nextPage;
+        nextPage += 1;
+        results[page - fromPage] = await fetchPage(page);
+      }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(USAGE_EVENTS_FETCH_CONCURRENCY, results.length) }, () =>
+        worker(),
+      ),
+    );
+    return results;
+  }
+
+  const firstPage = await fetchPage(1);
+  if (!firstPage.ok) {
+    complete = false;
+    failureReason = firstPage.failureReason;
+  } else {
+    reportedTotal = firstPage.totalCount;
+    apiLog(`Total usage events available: ${reportedTotal ?? "unknown"}`);
+    if (appendPage(1, firstPage.events)) {
+      if (reportedTotal !== null) {
+        // The reported total bounds the page count: fetch the remaining pages
+        // a few at a time instead of one round-trip at a time. Each page takes
+        // seconds against the real API and a full window is 200+ pages, so the
+        // sequential walk dominated the history-sync wall-clock time.
+        const lastPage = Math.min(maxPages, Math.ceil(reportedTotal / pageSize));
+        if (lastPage > 1) {
+          const results = await fetchPagesConcurrently(2, lastPage);
+          for (let i = 0; i < results.length; i++) {
+            const result = results[i]!;
+            if (!result.ok) {
+              complete = false;
+              failureReason = result.failureReason;
+              break;
+            }
+            if (!appendPage(i + 2, result.events)) break;
+          }
+        }
+      } else {
+        // Unknown total: a short page is the only end-of-stream signal, so
+        // keep the sequential walk (stops at the first short page).
+        for (let page = 2; page <= maxPages; page++) {
+          const result = await fetchPage(page);
+          if (!result.ok) {
+            complete = false;
+            failureReason = result.failureReason;
+            break;
+          }
+          if (!appendPage(page, result.events)) break;
+        }
+      }
+    }
   }
 
   const totalCovered = reportedTotal !== null && fetchedRaw >= reportedTotal;
@@ -266,14 +346,14 @@ export async function fetchUsageEvents(opts: FetchUsageEventsOptions = {}): Prom
       `Usage events page ended early (${fetchedRaw} of ${reportedTotal} reported)`,
     );
   }
-  if (page > maxPages && !totalCovered) {
+  if (hitPageCap && !totalCovered) {
     complete = false;
     truncated = true;
     failureReason = `Stopped after ${maxPages} page(s) (${fetchedRaw} events fetched)`;
     apiLog(`Stopped usage events fetch after ${maxPages} page(s)`);
   }
 
-  apiLog(`Fetched ${allEvents.length} usage events across ${Math.min(page, maxPages)} page(s)`);
+  apiLog(`Fetched ${allEvents.length} usage events across ${pagesConsumed} page(s)`);
   return {
     events: allEvents.map(normalizeUsageEventRequests),
     complete,

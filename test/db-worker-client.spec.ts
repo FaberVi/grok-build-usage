@@ -192,4 +192,48 @@ describe("db worker client", () => {
     const afterPurge = await api.getEventsSince(since);
     expect(afterPurge.some((e) => e.model === "snapshot-model")).toBeFalse();
   });
+
+  it("upserts a large batch in chunks instead of one oversized RPC", async () => {
+    const api = usageEventStoreApi();
+    await api.init();
+    const before = await api.getEventCount();
+    const base = Date.now() + 3_600_000;
+    // 4500 events exceed the 2000-event write chunk: a single RPC of this size
+    // used to blow the 60s worker timeout at real-world volumes (~50k events).
+    const events = Array.from({ length: 4500 }, (_, i) =>
+      usageEvent({
+        timestamp: base + i,
+        model: "chunk-model",
+        kind: "Included",
+        totalTokens: i,
+      }),
+    );
+    await expect(api.upsertEvents(events)).resolves.toBe(4500);
+    expect(await api.getEventCount()).toBe(before + 4500);
+
+    await api.purgeEventsBefore(base + 4500);
+    expect(await api.getEventCount()).toBe(before);
+  });
+
+  it("syncs a large covered snapshot in chunks", async () => {
+    const api = usageEventStoreApi();
+    await api.init();
+    const before = await api.getEventCount();
+    const base = Date.now() + 7_200_000;
+    const events = Array.from({ length: 4500 }, (_, i) =>
+      usageEvent({
+        timestamp: base + i,
+        model: "chunk-sync-model",
+        kind: "Included",
+        totalTokens: i,
+      }),
+    );
+    await expect(
+      api.syncEventsFromApi(events, base, { allowEmpty: true, totalCovered: true }),
+    ).resolves.toBe(4500);
+    expect(await api.getEventCount()).toBe(before + 4500);
+
+    await api.purgeEventsBefore(base + 4500);
+    expect(await api.getEventCount()).toBe(before);
+  });
 });
