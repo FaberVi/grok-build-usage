@@ -4,7 +4,7 @@ GrokBuild / VS Code extension derived from the original [cursor-metrics](https:/
 
 **This plugin** is developed and released independently at [FaberVi/grok-build-usage](https://github.com/FaberVi/grok-build-usage) (commits and releases go only to that repository; we do not open pull requests upstream).
 
-**Current release:** `1.2.3` — event sync reliability and speed: partial-sync warning fixed for large windows, concurrent page fetching, and incremental history sync between sessions. Requires **GrokBuild / VS Code 1.146+**.
+**Current release:** `1.2.4` — reliability hardening: pool chart re-render fix, transactional event sync, graceful setup failures, and teardown that waits for in-flight work. Requires **GrokBuild / VS Code 1.146+**.
 
 ![Grok Build Usage (Community) extension tooltip](media/extensions-tooltip.png)
 
@@ -170,7 +170,7 @@ cursor --install-extension build/grok-build-usage-<version>.vsix
 code --install-extension build/grok-build-usage-<version>.vsix
 ```
 
-Replace `<version>` with the value in `package.json` (e.g. `1.2.3`).
+Replace `<version>` with the value in `package.json` (e.g. `1.2.4`).
 
 ### Publish to marketplaces
 

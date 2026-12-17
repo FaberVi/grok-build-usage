@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-17
+
+### Fixed
+- Dashboard pool charts no longer throw "Canvas is already in use" when re-rendered after switching tabs; the previous chart instance is now destroyed before constructing its replacement.
+- Event-store window replacements and the legacy-row migration now run in transactions, so a failed insert no longer leaves the synced window empty or partial.
+- Extension teardown waits for in-flight refreshes and the background history sync before closing the event store; setup fetch timeouts or network failures now degrade per endpoint instead of failing the whole refresh, and unknown request limits are no longer invented from used counts.
+- Dead `sectionOpen` UI state removed and optional dashboard DOM lookups guarded so a missing element no longer breaks webview init.
+
+### Changed
+- Direct tests added for 17 previously uncovered modules (date/formatting helpers, status-bar rendering, SQLite page reader, pricing refresh lifecycle), bringing the suite to 486 tests.
+- CI pinned to Bun 1.3.13: Bun 1.4.0's test runner hangs on db-worker terminate+respawn (documented in the workflow; revisit when the suite passes on 1.4.x again).
+
 ## [1.2.3] - 2026-12-17
 
 ### Fixed
