@@ -158,7 +158,7 @@ export function buildStatusBarTooltipMarkdown(
     if (!lastEvents || lastEvents.length === 0) {
       md += `<hr>\n`;
     }
-    md += `${tooltipGap(8)}\n<span>${formatResetCountdown(data.resetsAt, locale)}</span>\n${tooltipGap(8)}\n`;
+    md += `${tooltipGap(8)}\n<span>${formatResetCountdown(data.resetsAt, locale, now)}</span>\n${tooltipGap(8)}\n`;
   }
 
   if (includeFooterLinks) {

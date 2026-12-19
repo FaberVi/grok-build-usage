@@ -7,6 +7,7 @@ import {
   mergeCatalogsWithStats,
 } from "./pricing-catalog-merge";
 import { PricingCatalogStore, type PricingCatalogOverlay } from "./pricing-catalog-store";
+import { applyScheduledNoteRates, isScheduledPricingNote } from "./pricing-scheduled-rates";
 import { withTimeout } from "./cursor-api-utils";
 
 export const PRICING_DOCS_URL = "https://cursor.com/docs/models-and-pricing.md";
@@ -27,60 +28,8 @@ export type PricingSyncResult = {
   runtimeOnlyModelIds: string[];
 };
 
-const ENGLISH_MONTHS: Record<string, number> = {
-  january: 1,
-  february: 2,
-  march: 3,
-  april: 4,
-  may: 5,
-  june: 6,
-  july: 7,
-  august: 8,
-  september: 9,
-  october: 10,
-  november: 11,
-  december: 12,
-};
-
-const SCHEDULED_NOTE_RATES =
-  /From ([A-Za-z]+ \d{1,2}, \d{4}): \$([0-9]+(?:\.[0-9]+)?) input, \$([0-9]+(?:\.[0-9]+)?) cache read, \$([0-9]+(?:\.[0-9]+)?) output/i;
-
 function normalizeDisplayName(name: string): string {
   return name.trim().toLowerCase().replace(/\s+/g, " ");
-}
-
-function englishDateToIso(text: string): string | null {
-  const match = text.match(/^([A-Za-z]+) (\d{1,2}), (\d{4})$/);
-  if (!match) return null;
-  const month = ENGLISH_MONTHS[match[1]!.toLowerCase()];
-  const day = Number(match[2]);
-  if (!month || !Number.isInteger(day) || day < 1 || day > 31) return null;
-  return `${match[3]}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-}
-
-/** Applies a dated "From Month D, YYYY" rate clause once `asOf` is on or after that day. */
-function applyScheduledNoteRates(row: ParsedPricingRow, asOf: string): ParsedPricingRow {
-  const notes = row.notes;
-  if (!notes) return row;
-  const match = notes.match(SCHEDULED_NOTE_RATES);
-  if (!match) return row;
-  const effective = englishDateToIso(match[1]!);
-  if (!effective || asOf < effective) return row;
-  const input = Number(match[2]);
-  const cacheRead = Number(match[3]);
-  const output = Number(match[4]);
-  if (![input, cacheRead, output].every((value) => Number.isFinite(value) && value >= 0)) {
-    return row;
-  }
-  return {
-    ...row,
-    rates: {
-      ...row.rates,
-      input,
-      cacheRead,
-      output,
-    },
-  };
 }
 
 function parseDollarCell(cell: string): number | undefined {
@@ -99,11 +48,35 @@ function parseRateToken(token: string): number | undefined {
 const BULLET_RATE_LINE =
   /^[-*]\s+(.+)\s+\(([^)]+)\):\s+input\s+([^,]+),\s+cache write\s+([^,]+),\s+cache read\s+([^,]+),\s+output\s+(.+?)\s*$/i;
 
+function collectFollowingScheduledNotes(
+  lines: string[],
+  bulletIndex: number,
+): { notes?: string; end: number } {
+  let j = bulletIndex + 1;
+  while (j < lines.length && !lines[j]!.trim()) j += 1;
+  const parts: string[] = [];
+  while (j < lines.length) {
+    const next = lines[j]!.trim();
+    if (!next) break;
+    if (/^#{1,6}\s/.test(next) || /^[-*]\s+/.test(next) || next.startsWith("|")) break;
+    parts.push(next);
+    j += 1;
+  }
+  const notes = parts.join(" ");
+  if (!notes || !isScheduledPricingNote(notes)) {
+    return { end: bulletIndex };
+  }
+  return { notes, end: j - 1 };
+}
+
 function parseBulletPricingRows(section: string): ParsedPricingRow[] {
+  const lines = section.split("\n");
   const parsed: ParsedPricingRow[] = [];
-  for (const line of section.split("\n")) {
-    const match = line.trim().match(BULLET_RATE_LINE);
+  for (let i = 0; i < lines.length; i++) {
+    const match = lines[i]!.trim().match(BULLET_RATE_LINE);
     if (!match) continue;
+    const following = collectFollowingScheduledNotes(lines, i);
+    i = following.end;
     parsed.push({
       displayName: match[1]!.trim(),
       provider: match[2]!.trim(),
@@ -113,6 +86,7 @@ function parseBulletPricingRows(section: string): ParsedPricingRow[] {
         cacheRead: parseRateToken(match[5]!),
         output: parseRateToken(match[6]!),
       },
+      notes: following.notes,
     });
   }
   return parsed;
@@ -333,8 +307,11 @@ export function buildOverlayFromMarkdown(
   let added = 0;
 
   const pushRow = (row: ParsedPricingRow, defaultPool: "firstParty" | "api") => {
-    const priced = applyScheduledNoteRates(row, asOf);
-    const existing = findExistingByDisplayName(byDisplayName, priced.displayName);
+    const existing = findExistingByDisplayName(byDisplayName, row.displayName);
+    const priced = applyScheduledNoteRates(
+      { ...row, notes: row.notes || existing?.notes },
+      asOf,
+    );
     if (existing) {
       if (seenIds.has(existing.id)) return;
       seenIds.add(existing.id);

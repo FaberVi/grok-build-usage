@@ -90,6 +90,48 @@ describe("muse wonder API slugs", () => {
   });
 });
 
+describe("muse ember 1.1", () => {
+  const emberSlugs = [
+    "muse-ember-1.1",
+    "muse-ember-1-1",
+    "muse-ember-1.1-max",
+    "muse-ember-1.1-minimal",
+    "muse-ember-1.1-high",
+    "muse-ember-1.1-xhigh",
+    "muse-ember-1.1-thinking-max",
+    "muse-ember-1-1-max",
+  ];
+
+  it("resolves default max/minimal effort slugs to Muse Ember 1.1", () => {
+    for (const slug of emberSlugs) {
+      expect(resolveModelPricing(slug)?.id, slug).toBe("muse-ember-1-1");
+    }
+  });
+
+  it("estimates post-promo API cost without treating Ember as free", () => {
+    const entry = resolveModelPricing("muse-ember-1.1-max");
+    expect(entry).not.toBeNull();
+    expect(entry?.rates).toEqual({ input: 0.07, cacheRead: 0.002, output: 0.35 });
+    const cost = estimateEventTheoreticalCost(
+      {
+        model: "muse-ember-1.1-max",
+        inputTokens: 1_000_000,
+        outputTokens: 1_000_000,
+        cacheWriteTokens: 0,
+        cacheReadTokens: 1_000_000,
+        totalTokens: 3_000_000,
+        maxMode: false,
+      },
+      entry!,
+    );
+    // 1M*$0.07 + 1M*$0.002 + 1M*$0.35 = $0.422 → 42.2 cents
+    expect(cost.inputCents).toBeCloseTo(7, 5);
+    expect(cost.cacheReadCents).toBeCloseTo(0.2, 5);
+    expect(cost.outputCents).toBeCloseTo(35, 5);
+    expect(cost.totalCents).toBeCloseTo(42.2, 5);
+  });
+});
+
 describe("resolveModelPricing", () => {
   it("resolves composer-2 alias to Composer 2.5", () => {
     const entry = resolveModelPricing("composer-2");

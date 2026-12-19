@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [1.2.5] - 2026-12-19
+
+### Fixed
+- Muse Ember 1.1 list prices after the 2026-12-15 promo: **$0.07 / $0.002 cache read / $0.35** per million tokens. A live docs refresh that still lists Ember as free no longer overwrites those rates, `After Month D, YYYY` notes are applied, and usage slugs such as `muse-ember-1.1-max` resolve to the Ember catalog row.
+- Status bar tooltip reset countdown uses the supplied `now` timestamp instead of `Date.now()`, so a frozen clock (tests) stays three days out from a 20 December reset.
+
 ## [1.2.4] - 2026-12-17
 
 ### Fixed

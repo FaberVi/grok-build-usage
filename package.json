@@ -2,7 +2,7 @@
   "name": "grok-build-usage",
   "displayName": "Grok Build Usage (Community)",
   "description": "Shows your GrokBuild usage (included requests and on-demand spend) in the status bar",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "packageManager": "bun@1.3.13",
   "publisher": "fabervi",
   "license": "MIT",

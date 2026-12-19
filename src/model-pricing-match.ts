@@ -12,19 +12,25 @@ function normalizeModelId(modelId: string): string {
 
 /** Longest-first suffixes stripped from unknown API slugs before resolving the base model. */
 const MODEL_ID_STRIP_SUFFIXES = [
+  "-thinking-extra-high",
   "-thinking-xhigh",
   "-thinking-high",
   "-thinking-medium",
   "-thinking-low",
+  "-thinking-minimal",
+  "-thinking-max",
   "-medium-thinking",
   "-high-thinking",
   "-xhigh-thinking",
   "-thinking",
+  "-extra-high",
   "-xhigh",
   "-medium",
   "-low",
   "-high",
   "-fast",
+  "-minimal",
+  "-max",
 ] as const;
 
 const THINKING_EFFORT_TIERS = ["xhigh", "high", "medium", "low"] as const;

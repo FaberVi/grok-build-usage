@@ -6,6 +6,7 @@ import type {
   PlanPricingInfo,
   TokenRatesPerMillion,
 } from "./model-pricing-types";
+import { applyScheduledNoteRates } from "./pricing-scheduled-rates";
 
 export type MergeStats = {
   updated: number;
@@ -68,11 +69,30 @@ export function findModelIndexById(models: ModelPricingEntry[], id: string): num
   return models.findIndex((entry) => entry.id === id);
 }
 
+function todayIsoDate(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function copyEntry(entry: ModelPricingEntry): ModelPricingEntry {
+  return { ...entry, rates: { ...entry.rates } };
+}
+
+function applyScheduledRatesToCatalog(
+  catalog: ModelPricingCatalog,
+  asOf: string,
+): ModelPricingCatalog {
+  return {
+    ...catalog,
+    models: catalog.models.map((entry) => applyScheduledNoteRates(copyEntry(entry), asOf)),
+  };
+}
+
 export function mergeCatalogs(
   base: ModelPricingCatalog,
   overlay?: ModelPricingCatalogOverlay | null,
+  asOf: string = todayIsoDate(),
 ): ModelPricingCatalog {
-  return mergeCatalogsWithStats(base, overlay).catalog;
+  return mergeCatalogsWithStats(base, overlay, asOf).catalog;
 }
 
 function mergePlans(base: PlanPricingInfo[], overlay: ParsedPlanPricingInfo[]): PlanPricingInfo[] {
@@ -103,9 +123,13 @@ function mergePlans(base: PlanPricingInfo[], overlay: ParsedPlanPricingInfo[]): 
 export function mergeCatalogsWithStats(
   base: ModelPricingCatalog,
   overlay?: ModelPricingCatalogOverlay | null,
+  asOf: string = todayIsoDate(),
 ): { catalog: ModelPricingCatalog; stats: MergeStats } {
   if (!overlay) {
-    return { catalog: base, stats: { updated: 0, added: 0 } };
+    return {
+      catalog: applyScheduledRatesToCatalog(base, asOf),
+      stats: { updated: 0, added: 0 },
+    };
   }
 
   const models = base.models.map((entry) => ({ ...entry, rates: { ...entry.rates } }));
@@ -138,14 +162,17 @@ export function mergeCatalogsWithStats(
     : base.plans;
 
   return {
-    catalog: {
-      sourceUrl: overlay.sourceUrl ?? base.sourceUrl,
-      lastUpdated: overlay.lastUpdated ?? base.lastUpdated,
-      cursorTokenRatePerMillion:
-        overlay.cursorTokenRatePerMillion ?? base.cursorTokenRatePerMillion,
-      plans,
-      models,
-    },
+    catalog: applyScheduledRatesToCatalog(
+      {
+        sourceUrl: overlay.sourceUrl ?? base.sourceUrl,
+        lastUpdated: overlay.lastUpdated ?? base.lastUpdated,
+        cursorTokenRatePerMillion:
+          overlay.cursorTokenRatePerMillion ?? base.cursorTokenRatePerMillion,
+        plans,
+        models,
+      },
+      asOf,
+    ),
     stats: { updated, added },
   };
 }

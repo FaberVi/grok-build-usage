@@ -59,13 +59,17 @@ describe("pricing catalog sync parser", () => {
     expect(rows[0]?.rates.output).toBe(12);
   });
 
-  it("bundles the 2026-12-16 docs rates for Argon and the new GPT-6 models", () => {
+  it("bundles post-promo Muse Ember 1.1 rates and keeps Argon/GPT-6", () => {
     const catalog = getBundledModelPricingCatalog();
-    expect(catalog.lastUpdated).toBe("2026-12-16");
+    expect(catalog.lastUpdated).toBe("2026-12-19");
     const argon = catalog.models.find((model) => model.id === "gemini-4-argon");
     expect(argon?.rates).toMatchObject({ input: 4, cacheRead: 0.2, output: 20 });
     expect(catalog.models.some((model) => model.id === "gpt-6-3-astra")).toBe(true);
-    expect(catalog.models.find((model) => model.id === "muse-ember-1-1")?.rates.output).toBe(0);
+    expect(catalog.models.find((model) => model.id === "muse-ember-1-1")?.rates).toEqual({
+      input: 0.07,
+      cacheRead: 0.002,
+      output: 0.35,
+    });
   });
 
   it("parses included and third-party bullet rates from current docs", () => {
@@ -134,6 +138,66 @@ The Grok Build Token Rate of $0.25 per million tokens.
     expect(carbonAfter?.rates.output).toBe(20);
     expect(carbonAfter?.notes).toContain("From December 1, 2026");
     expect(after.overlay.lastUpdated).toBe("2026-12-01");
+  });
+
+  it("reads After-date promo notes that follow a free bullet", () => {
+    const markdown = `### Model pricing
+
+- Muse Ember 1.1 (Meta): input free, cache write -, cache read free, output free
+
+Muse Ember 1.1 is free during Meta's promotional period through December 15, 2026 at 4:00 PM PST. After December 15, 2026 at 4:00 PM PST, it bills at $0.07 input, $0.002 cache read, and $0.35 output per million tokens.
+`;
+    const rows = parseMarkdownPricingTable(markdown);
+    expect(rows[0]?.displayName).toBe("Muse Ember 1.1");
+    expect(rows[0]?.rates.output).toBe(0);
+    expect(rows[0]?.notes).toContain("After December 15, 2026");
+
+    const bundled = getBundledModelPricingCatalog();
+    const stillPromo = buildOverlayFromMarkdown(markdown, bundled, "2026-12-15");
+    expect(stillPromo.overlay.models?.find((entry) => entry.id === "muse-ember-1-1")?.rates.output).toBe(0);
+
+    const postPromo = buildOverlayFromMarkdown(markdown, bundled, "2026-12-16");
+    expect(postPromo.overlay.models?.find((entry) => entry.id === "muse-ember-1-1")?.rates).toEqual({
+      input: 0.07,
+      cacheWrite: undefined,
+      cacheRead: 0.002,
+      output: 0.35,
+    });
+  });
+
+  it("keeps Ember post-promo rates when live bullets still say free", () => {
+    const markdown = `### Model pricing
+
+- Muse Ember 1.1 (Meta): input free, cache write -, cache read free, output free
+`;
+    const bundled = getBundledModelPricingCatalog();
+    const { overlay } = buildOverlayFromMarkdown(markdown, bundled, "2026-12-16");
+    const ember = overlay.models?.find((entry) => entry.id === "muse-ember-1-1");
+    expect(ember?.rates).toEqual({
+      input: 0.07,
+      cacheWrite: undefined,
+      cacheRead: 0.002,
+      output: 0.35,
+    });
+
+    const staleOverlay = {
+      lastUpdated: "2026-12-12",
+      models: [
+        {
+          id: "muse-ember-1-1",
+          displayName: "Muse Ember 1.1",
+          provider: "Meta",
+          pool: "api" as const,
+          rates: { input: 0, cacheRead: 0, output: 0 },
+        },
+      ],
+    };
+    const { catalog } = mergeCatalogsWithStats(bundled, staleOverlay, "2026-12-19");
+    expect(catalog.models.find((entry) => entry.id === "muse-ember-1-1")?.rates).toEqual({
+      input: 0.07,
+      cacheRead: 0.002,
+      output: 0.35,
+    });
   });
 
   it("builds overlay and merges with bundled catalog", () => {
